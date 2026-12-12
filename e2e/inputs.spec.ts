@@ -689,12 +689,14 @@ test.describe("Date picker", () => {
     await input.click();
     // Tab goes field, then calendar: put focus on the day button directly.
     await day(page, "May 29, 2026").focus();
-    // 2026-05-29 is a Friday; the week starts on Monday.
+    // 2026-05-29 is a Friday; the week starts on Sunday.
     await page.keyboard.press("Home");
-    await expect(day(page, "May 25, 2026")).toBeFocused();
+    await expect(day(page, "May 24, 2026")).toBeFocused();
     await page.keyboard.press("End");
-    await expect(day(page, "May 31, 2026")).toBeFocused();
+    await expect(day(page, "May 30, 2026")).toBeFocused();
     await page.keyboard.press("ArrowLeft");
+    await expect(day(page, "May 29, 2026")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
     await expect(day(page, "May 30, 2026")).toBeFocused();
     await page.keyboard.press("PageDown");
     await expect(day(page, "June 30, 2026")).toBeFocused();
@@ -704,6 +706,111 @@ test.describe("Date picker", () => {
     await expect(day(page, "May 30, 2027")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(input).toHaveValue("2027-05-30");
+  });
+
+  test("the week starts on Sunday", async ({ page }) => {
+    await page.getByLabel("Created from").click();
+    await expect(page.locator('[data-vc="week"]').first().locator("> *").first()).toHaveText("Sun");
+  });
+
+  test("two months side by side show only their own days, one month shows its neighbours", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await page.locator("#dp-range").click();
+    const range = page.getByRole("dialog", { name: "Choose dates" });
+    await expect(range).toBeVisible();
+    // The cells of the other months are left empty: no day, no button.
+    await expect(range.locator('[data-vc-date-month="prev"] button')).toHaveCount(0);
+    await expect(range.locator('[data-vc-date-month="next"] button')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Created from").click();
+    const single = page.getByRole("dialog", { name: "Choose a date" });
+    await expect(single.locator('[data-vc-date-month="next"] button').first()).toBeVisible();
+  });
+
+  test.describe("data-time", () => {
+    const root = (page: Page, id: string) => page.locator(`.date-picker:has(#${id})`);
+    const hiddenOf = (page: Page, id: string) => root(page, id).locator('input[type="hidden"]');
+    // The picker's own change events, as the page hears them.
+    const record = (page: Page, id: string) =>
+      page.evaluate((id) => {
+        const log: string[] = [];
+        (window as any).__dpLog = log;
+        document.getElementById(id)!.closest(".date-picker")!.addEventListener("change", (e) => {
+          log.push((e as CustomEvent).detail.value);
+        });
+      }, id);
+
+    test("starts from the value; the value is a 24-hour time whatever the clock shown", async ({ page }) => {
+      await expect(page.locator("#dp-time-24")).toHaveValue("2026-05-29 14:30");
+      await expect(page.locator("#dp-time-12")).toHaveValue("May 29, 2026, 11:59 PM");
+      await expect(hiddenOf(page, "dp-time-12")).toHaveValue("2026-05-29 23:59");
+    });
+
+    test("a day click keeps the panel open and moves focus to the hour", async ({ page }) => {
+      await record(page, "dp-time-24");
+      const input = page.locator("#dp-time-24");
+      await input.click();
+      const panel = root(page, "dp-time-24").getByRole("dialog");
+      await panel.getByRole("button", { name: "May 12, 2026", exact: true }).click();
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("textbox", { name: "Hours" })).toBeFocused();
+      await expect(input).toHaveValue("2026-05-12 14:30");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-05-12 14:30");
+      expect(await page.evaluate(() => (window as any).__dpLog)).toEqual(["2026-05-12 14:30"]);
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+    });
+
+    test("a slider changes the time; the page hears it once, when it is let go", async ({ page }) => {
+      await record(page, "dp-time-24");
+      const input = page.locator("#dp-time-24");
+      await input.click();
+      const panel = root(page, "dp-time-24").getByRole("dialog");
+      await panel.getByRole("slider", { name: /hours/i }).fill("9");
+      await expect(input).toHaveValue("2026-05-29 09:30");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-05-29 09:30");
+      expect(await page.evaluate(() => (window as any).__dpLog)).toEqual(["2026-05-29 09:30"]);
+    });
+
+    test("a typed value takes either clock; a date without a time is invalid", async ({ page }) => {
+      const input = page.locator("#dp-time-24");
+      await input.fill("2026-06-01 9:05 PM");
+      await input.press("Tab");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-06-01 21:05");
+      await expect(input).toHaveValue("2026-06-01 21:05");
+      await input.fill("2026-06-02");
+      await input.press("Tab");
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-06-01 21:05");
+    });
+
+    test("a bad data-time or a range with a time is an error", async ({ page }) => {
+      const messages = await page.evaluate(() => {
+        const out: string[] = [];
+        const make = (attrs: string) => {
+          const div = document.createElement("div");
+          div.className = "date-picker";
+          div.innerHTML = `<input class="input" type="text" aria-label="x"><div data-popover></div>`;
+          for (const [k, v] of Object.entries(JSON.parse(attrs))) div.setAttribute(k, v as string);
+          const orig = console.error;
+          console.error = (m: string) => out.push(String(m));
+          document.body.append(div);
+          return new Promise<void>((r) =>
+            setTimeout(() => {
+              console.error = orig;
+              r();
+            }, 50),
+          );
+        };
+        return make('{"data-time":"36"}')
+          .then(() => make('{"data-time":"24","data-mode":"range"}'))
+          .then(() => out);
+      });
+      expect(messages[0]).toContain('"12" or "24"');
+      expect(messages[1]).toContain("data-time and data-mode");
+    });
   });
 
   test("range: two clicks choose the start and the end", async ({ page }) => {

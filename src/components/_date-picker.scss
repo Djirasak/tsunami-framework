@@ -449,4 +449,86 @@ $day: 2rem;
   ) {
     outline-offset: -2px;
   }
+
+  // The time (data-time): the hour and the minute as two small fields, AM or
+  // PM as a button on a 12-hour clock, and a slider for each below.
+  :where(.date-picker [data-vc="time"]) {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+    color: var(--fg);
+  }
+
+  :where(.date-picker [data-vc-time="content"]) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+  }
+
+
+  :where(.date-picker :is([data-vc-time-input="hour"], [data-vc-time-input="minute"]) input) {
+    box-sizing: border-box;
+    width: 3rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--fg);
+    font: inherit;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  :where(.date-picker :is([data-vc-time-input="hour"], [data-vc-time-input="minute"]) input:hover) {
+    background: var(--subtle);
+  }
+
+  :where(.date-picker [data-vc-time-input="hour"]) {
+    display: flex;
+    align-items: center;
+  }
+
+  :where(.date-picker [data-vc-time-input="hour"])::after {
+    content: ":";
+    margin-left: var(--space-2);
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  :where(.date-picker [data-vc-time="keeping"]) {
+    height: 2rem;
+    margin-left: var(--space-2);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  :where(.date-picker [data-vc-time="keeping"]:hover) {
+    background: var(--subtle);
+    color: var(--fg);
+  }
+
+  :where(.date-picker [data-vc-time="ranges"]) {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  :where(.date-picker [data-vc-time-range] input) {
+    display: block;
+    width: 100%;
+    margin: 0;
+    background: none;
+    accent-color: var(--accent);
+  }
 }

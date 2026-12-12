@@ -40,6 +40,13 @@
 // Gregorian YYYY-MM-DD. A typeable field (no data-format) stays YYYY-MM-DD.
 // data-label on .date-picker sets the panel's aria-label; options.labels
 // replaces the library's own words.
+// data-time="24" (or "12" for AM and PM) picks a time as well as the date. The
+// value is "YYYY-MM-DD HH:MM" on a 24-hour clock whatever the clock shown, in
+// the hidden input, value and the change event. A typed value takes either
+// clock ("14:30", "2:30 PM"); a date without a time is not valid. A day click
+// keeps the panel open and moves focus to the hour. Not with data-mode="range"
+// or presets. The week starts on Sunday; options.firstWeekday changes it. Two
+// months side by side show only their own days, so a range is drawn once.
 
 import { langOf, say } from "./i18n.js";
 
@@ -100,6 +107,28 @@ function labelsOf(lang) {
       ["month", "year", "week"].map((k) => [k, say(lang, `datePicker.${side}.${k}`)]),
     );
   return labels;
+}
+
+const EMPTY = { dates: [], time: null };
+
+// "14:30", "2:30 PM" or "02:30 pm" as "14:30"; null when it is not a time.
+function parseTime(text) {
+  const m = /^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i.exec(text.trim());
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const mer = m[3]?.toUpperCase();
+  if (Number(m[2]) > 59) return null;
+  if (mer) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (mer === "PM" ? 12 : 0);
+  } else if (hour > 23) return null;
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
+}
+
+// "14:30" on a 12-hour clock: hour, minutes and AM or PM.
+function twelveHour(time) {
+  const hour = Number(time.slice(0, 2));
+  return { hour: hour % 12 || 12, minute: time.slice(3), mer: hour < 12 ? "AM" : "PM" };
 }
 
 const isDate = (text) => {
@@ -207,7 +236,16 @@ function mount(root, options = {}) {
   const years = yearsOf(locale);
   const labels = labelsOf(locale);
   const carrier = hidden ?? text;
+  // The clock of the time (12 or 24), or null when the picker has no time.
+  const clock = root.dataset.time ? Number(root.dataset.time) : null;
+  if (clock !== null && clock !== 12 && clock !== 24)
+    throw new Error('data-time on a .date-picker is "12" or "24".', { cause: root });
+  if (clock && range)
+    throw new Error("A .date-picker cannot have both data-time and data-mode=\"range\".", { cause: root });
   let dates = [];
+  // HH:MM on a 24-hour clock, kept while no date is chosen; 00:00 until set.
+  let time = clock ? "00:00" : null;
+  let announced = ""; // the value the page was last told about
   let months = 0; // months the calendar shows side by side, 0 until built
 
   const state = {
@@ -236,15 +274,46 @@ function mount(root, options = {}) {
     text.setAttribute("autocomplete", "off");
   }
 
-  const value = () => dates.join(TO);
+  const value = () =>
+    clock && dates.length ? `${dates[0]} ${time}` : dates.join(TO);
 
-  // Show the chosen dates in the control, the hidden input, the presets and
-  // the calendar.
-  function paint() {
-    const shown = dates.map((d) => {
+  // Reads a typed or stored value: { dates, time }, or null when it is not one.
+  // With data-time it is "2026-05-29 14:30" (the time also as "2:30 PM").
+  function read(text) {
+    if (!clock) {
+      const found = parse(text, count);
+      return found && { dates: found, time: null };
+    }
+    if (text.trim() === "") return EMPTY;
+    const m = /^(\S+)[ T](.+)$/.exec(text.trim());
+    const at = m && parseTime(m[2]);
+    return at && isDate(m[1]) ? { dates: [m[1]], time: at } : null;
+  }
+
+  // The time as the control shows it: "14:30", or "2:30 PM" on a 12-hour clock.
+  const shownTime = () => {
+    if (clock === 24) return time;
+    const t = twelveHour(time);
+    return `${t.hour}:${t.minute} ${t.mer}`;
+  };
+  // The time as the calendar takes it: "14:30", or "02:30 PM".
+  const calendarTime = () => {
+    if (clock === 24) return time;
+    const t = twelveHour(time);
+    return `${String(t.hour).padStart(2, "0")}:${t.minute} ${t.mer}`;
+  };
+
+  // Show the chosen dates, and the time, in the control, the hidden input and
+  // the presets. The calendar is not redrawn (a slider being dragged would be
+  // lost); paint() does that too.
+  function display() {
+    let shown = dates.map((d) => {
       const date = new Date(`${d}T00:00:00Z`);
       return format ? format.format(date) : d;
     });
+    // A written date and its time are joined by a comma: "May 29, 2026, 2:30 PM".
+    if (clock && shown.length)
+      shown = [`${shown[0]}${format ? "," : ""} ${shownTime()}`];
     if (text) {
       // A written range is not typed back, so its "to" follows the language.
       text.value = shown.join(format ? say(locale, "datePicker.to") : TO);
@@ -255,6 +324,11 @@ function mount(root, options = {}) {
     root.toggleAttribute("data-empty", dates.length === 0);
     if (hidden) hidden.value = value();
     presets();
+  }
+
+  // display(), and the calendar as well.
+  function paint() {
+    display();
     sync();
   }
 
@@ -296,6 +370,7 @@ function mount(root, options = {}) {
     const first = dates[0];
     state.calendar.set({
       selectedDates: range && dates.length === 2 ? [dates.join(":")] : dates,
+      ...(clock ? { selectedTime: calendarTime() } : {}),
       ...(first
         ? {
             selectedMonth: Number(first.slice(5, 7)) - 1,
@@ -306,11 +381,10 @@ function mount(root, options = {}) {
     relabel();
   }
 
-  function commit(next) {
-    const before = value();
-    dates = next;
-    paint();
-    if (value() === before) return;
+  // Tells the page when the value differs from the one it was last told about.
+  function announce() {
+    if (value() === announced) return;
+    announced = value();
     carrier?.dispatchEvent(new Event("input", { bubbles: true }));
     root.dispatchEvent(
       new CustomEvent("change", {
@@ -318,6 +392,14 @@ function mount(root, options = {}) {
         detail: { value: value(), dates: [...dates] },
       }),
     );
+  }
+
+  // Takes new dates, and a new time when there is one.
+  function commit(next) {
+    dates = next.dates;
+    if (next.time) time = next.time;
+    paint();
+    announce();
   }
 
   function build() {
@@ -330,9 +412,14 @@ function mount(root, options = {}) {
       themeAttrDetect: false,
       type: two ? "multiple" : "default",
       displayMonthsCount: two ? 2 : undefined,
+      // Beside a second month the days of the next and previous month repeat
+      // dates the other grid shows, and a range would be drawn twice.
+      displayDatesOutside: !two,
+      firstWeekday: 0,
       selectionDatesMode: range ? "multiple-ranged" : "single",
       enableDateToggle: false,
       enableJumpToSelectedDate: true,
+      ...(clock ? { selectionTimeMode: clock } : {}),
       ...(root.dataset.min ? { dateMin: root.dataset.min } : {}),
       ...(root.dataset.max ? { dateMax: root.dataset.max } : {}),
       ...options,
@@ -349,11 +436,26 @@ function mount(root, options = {}) {
         const picked = self.context.selectedDates.filter(Boolean).sort();
         if (picked.length < count) return;
         const next = [picked[0], picked[picked.length - 1]].slice(0, count);
+        if (clock) {
+          // The panel stays open and the hour is set next.
+          commit({ dates: next, time });
+          state.host.querySelector('[data-vc-time-input="hour"] input')?.focus();
+          return;
+        }
         state.quiet = true;
-        commit(next);
+        commit({ dates: next, time: null });
         control.focus();
         state.quiet = false;
         close();
+      },
+      // A slider sends this on every step; the field and hidden input follow
+      // at once, the page hears of it when the slider is let go.
+      onChangeTime(self, event, isError) {
+        options.onChangeTime?.(self, event, isError);
+        if (isError) return;
+        time = parseTime(self.context.selectedTime);
+        display();
+        if (event.type !== "input") announce();
       },
     });
     state.calendar.init();
@@ -380,7 +482,7 @@ function mount(root, options = {}) {
     button?.setAttribute("aria-expanded", "false");
   }
 
-  Object.assign(state, { commit, show, close, parse: (t) => parse(t, count) });
+  Object.assign(state, { commit, show, close, parse: read });
   states.set(root, state);
   mounted.add(root);
   build();
@@ -391,18 +493,28 @@ function mount(root, options = {}) {
     state.observer.observe(state.host, { childList: true, subtree: true });
   }
 
-  const start = parse(hidden?.value || text?.value || "", count);
+  const start = read(hidden?.value || text?.value || "");
   if (start) {
-    dates = start;
+    dates = start.dates;
+    if (start.time) time = start.time;
     paint();
+    announced = value();
   } else presets();
+
+  // The time's sliders and fields send the browser's own change event, which
+  // must not reach a listener for the date picker's. A slider's tells the
+  // page of the time once it is let go.
+  panel.addEventListener("change", (e) => {
+    e.stopPropagation();
+    if (e.target.closest?.('[data-vc="time"]')) announce();
+  });
 
   Object.defineProperties(root, {
     value: {
       configurable: true,
       get: () => value(),
       set(next) {
-        commit(parse(String(next ?? ""), count) ?? []);
+        commit(read(String(next ?? "")) ?? EMPTY);
       },
     },
     open: { configurable: true, value: show },
@@ -450,8 +562,8 @@ const stateOf = (el) => {
   return root && states.has(root) ? [root, states.get(root)] : [];
 };
 
-const choose = (state, dates) => {
-  state.commit(dates);
+const choose = (state, next) => {
+  state.commit(next);
   state.quiet = true;
   state.control.focus();
   state.quiet = false;
@@ -482,7 +594,7 @@ document.addEventListener("click", (e) => {
   // A preset chooses its dates and closes the panel.
   const preset = e.target.closest("[data-presets] button");
   if (preset && state.panel.contains(preset))
-    choose(state, state.parse(preset.value) ?? []);
+    choose(state, state.parse(preset.value) ?? EMPTY);
 });
 
 // Typed text is a change only once it is a date; the native event stops here.
@@ -496,7 +608,8 @@ document.addEventListener(
     const next = state.parse(e.target.value);
     const { min, max } = root.dataset;
     const inside =
-      next && next.every((d) => (!min || d >= min) && (!max || d <= max));
+      next &&
+      next.dates.every((d) => (!min || d >= min) && (!max || d <= max));
     if (inside) state.commit(next);
     else e.target.setAttribute("aria-invalid", "true");
   },
