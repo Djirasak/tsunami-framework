@@ -29,6 +29,15 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 const label = (o) => o.dataset.label || o.label;
+const extra = (o) => {
+  if (o.dataset.extra === undefined) return null;
+  try {
+    return JSON.parse(o.dataset.extra);
+  } catch {
+    console.error(`The data-extra of the option "${label(o)}" is not JSON.`);
+    return null;
+  }
+};
 const chosen = (sel) => [...sel.selectedOptions].filter((o) => o.value);
 const fire = (el, name, detail) =>
   el.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
@@ -303,7 +312,11 @@ function emit(root) {
     sel.dispatchEvent(new Event(t, { bubbles: true }));
   fire(root, "tsunami:select:change", {
     value: value(root),
-    selected: chosen(sel).map((o) => ({ value: o.value, label: label(o) })),
+    selected: chosen(sel).map((o) => ({
+      value: o.value,
+      label: label(o),
+      extra: extra(o),
+    })),
   });
 }
 
@@ -331,15 +344,20 @@ function choose(root, o) {
 
 // Remote options: GET data-url with ?q=&page= ({page} in the URL is replaced
 // too, so static files work). Reply: { results: [{ id, text }],
-// pagination: { more } }. The list also filters by text on the page.
-async function load(root, page) {
+// pagination: { more } }. A result may carry `extra` (any JSON), saved on the
+// option as data-extra and sent in the change event (null when it has none). A
+// cursor API replies with pagination.next; the next page is asked with
+// ?cursor= in place of ?page=, and pagination.more still says whether there is
+// one. The list also filters by text on the page.
+async function load(root, page, cursor) {
   const st = S.get(root);
   const { sel, list } = st;
   st.abort?.abort();
   const ac = (st.abort = new AbortController());
   const url = new URL(root.dataset.url.replace("{page}", page), location.href);
   if (st.q) url.searchParams.set("q", st.q);
-  url.searchParams.set("page", page);
+  if (cursor) url.searchParams.set("cursor", cursor);
+  else url.searchParams.set("page", page);
   list.setAttribute("aria-busy", "true");
   list.removeAttribute("data-error");
   if (page === 1) render(root);
@@ -354,12 +372,17 @@ async function load(root, page) {
           if (o.selected) o.hidden = true;
           else o.remove();
         }
-    for (const { id, text } of data.results ?? []) {
+    for (const { id, text, extra } of data.results ?? []) {
       const v = String(id);
-      const o = [...sel.options].find((x) => x.value === v);
-      if (o) o.hidden = false;
-      sel.append(o ?? new Option(text, v));
+      const found = [...sel.options].find((x) => x.value === v);
+      if (found) found.hidden = false;
+      const o = found ?? new Option(text, v);
+      if (extra !== undefined && extra !== null)
+        o.dataset.extra = JSON.stringify(extra);
+      sel.append(o);
     }
+    const next = data.pagination?.next;
+    st.cursor = next === null || next === undefined || next === "" ? undefined : String(next);
     more = !!data.pagination?.more;
     st.page = page;
   } catch (e) {
@@ -374,7 +397,7 @@ async function load(root, page) {
   render(root);
   place(root);
   if (more && list.scrollHeight - list.clientHeight - list.scrollTop < 50)
-    load(root, page + 1);
+    load(root, page + 1, st.cursor);
 }
 
 function value(el, v) {
@@ -545,7 +568,7 @@ document.addEventListener(
   "scroll",
   (e) => {
     if (!opened) return;
-    const { list, page } = S.get(opened);
+    const { list, page, cursor } = S.get(opened);
     if (e.target !== list) return place(opened);
     const near = list.scrollHeight - list.clientHeight - list.scrollTop < 50;
     if (
@@ -553,7 +576,7 @@ document.addEventListener(
       list.hasAttribute("data-more") &&
       !list.hasAttribute("aria-busy")
     )
-      load(opened, page + 1);
+      load(opened, page + 1, cursor);
   },
   true,
 );

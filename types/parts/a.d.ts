@@ -114,6 +114,8 @@ interface TsunamiChart {
 interface TsunamiSelectOption {
   value: string;
   label: string;
+  /** The `extra` JSON a remote (data-url) result carried, read from the option's data-extra. null when the option has none. */
+  extra: unknown;
 }
 
 interface TsunamiSelect {
