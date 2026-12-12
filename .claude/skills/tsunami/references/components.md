@@ -221,7 +221,7 @@ This file gives one short example per component. The full page for each is `site
 </div>
 ```
 
-**Select** (`select`): a styled control around a native `<select>`. Attrs: `data-search`, `data-input`, `data-tags`, `data-url`, `data-placeholder`, `data-size`, `data-empty`. You can also put `class="select"` on a bare `<select>`. Remote options (`data-url`): GET `?q=&page=` (or `{page}` in the URL), reply `{ results: [{ id, text, extra? }], pagination: { more, next? } }`. `extra` (any JSON) is saved as `data-extra` and sent in `tsunami:select:change` as `selected[].extra` (`null` when none). With `pagination.next` (a cursor) the next page is asked with `?cursor=` in place of `?page=`; `more` still says whether there is one. A long chip of a multiple select ends in an ellipsis.
+**Select** (`select`): a styled control around a native `<select>`. Attrs: `data-search`, `data-input`, `data-tags`, `data-url`, `data-placeholder`, `data-size`, `data-empty`. You can also put `class="select"` on a bare `<select>`. Remote options (`data-url`): GET `?q=&page=` (or `{page}` in the URL), reply `{ results: [{ id, text, extra? }], pagination: { more, next? } }`. `extra` (any JSON) is saved as `data-extra` and sent in `tsunami:select:change` as `selected[].extra` (`null` when none); it is the server's data, not cleaned and readable in the DOM, so escape it before `innerHTML` and keep secrets out. With `pagination.next` (a cursor) the next page is asked with `?cursor=` in place of `?page=`; `more` still says whether there is one. A long chip of a multiple select ends in an ellipsis.
 
 ```html
 <div class="select" data-search data-placeholder="Choose a country">

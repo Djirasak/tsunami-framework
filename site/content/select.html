@@ -886,6 +886,14 @@
               cursor. Page-number paging works as before.
             </p>
             <p>
+              <code>extra</code> comes from the server and Tsunami never shows
+              it, so it is not cleaned: if your page puts it into
+              <code>innerHTML</code>, escape it first. It sits in the page as
+              <code>data-extra</code>, where anyone can read it in the browser's
+              tools, so keep secrets out of it. Text that is not JSON reads as
+              <code>null</code> and is logged to the console.
+            </p>
+            <p>
               The page filters the results again by text (the typed words must
               be in <code>text</code>), so a server that ignores <code>q</code>,
               like a static file, still gives the right list. A real server
