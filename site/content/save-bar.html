@@ -539,11 +539,15 @@
             </div>
           </section>
           <section>
-            <h2>A bar without hidden stays up</h2>
+            <h2>A bar without hidden shows until the form is saved</h2>
             <p>
               Use this for a new record that has never been saved, or after a
-              failed save. The script still sets <code>data-dirty</code> but
-              never hides the bar.
+              failed save. The bar shows from the start. Once the form is saved
+              (a submit, or <code>markClean()</code>) it hides, then shows and
+              hides like any other bar. A submit that loads the next page (a
+              plain POST) keeps the bar up until that page arrives; a submit the
+              page handles itself (<code>preventDefault()</code>, htmx) hides it
+              at once.
             </p>
             <div class="tabs" data-tabs>
               <div role="tablist" aria-label="Example">

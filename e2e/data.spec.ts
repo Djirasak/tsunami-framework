@@ -454,6 +454,87 @@ test.describe("Save bar", () => {
     await expect(bar).toBeHidden();
   });
 
+  // A form and its bar, added to the page. `hidden` starts the bar hidden.
+  async function addBar(page: Page, id: string, form: string, hidden: boolean) {
+    await page.evaluate(
+      ({ id, form, hidden }) => {
+        const wrap = document.createElement("div");
+        wrap.innerHTML = `${form}
+          <div class="save-bar" data-form="${id}" role="region" aria-label="Bar ${id}"${hidden ? " hidden" : ""}>
+            <button type="submit" form="${id}">Save</button>
+          </div>`;
+        document.querySelector("main")!.append(wrap);
+      },
+      { id, form, hidden },
+    );
+    return page.locator(`.save-bar[data-form="${id}"]`);
+  }
+
+  test("a bar without hidden hides once the form is saved, then behaves like the others", async ({
+    page,
+  }) => {
+    const bar = await addBar(
+      page,
+      "sb-fresh",
+      '<form id="sb-fresh"><input id="sb-fresh-name" name="n" value="a"></form>',
+      false,
+    );
+    await expect(bar).toBeVisible();
+    await page.evaluate(() =>
+      window.tsunami.saveBar.markClean(document.querySelector(".save-bar[data-form=sb-fresh]")!),
+    );
+    await expect(bar).toBeHidden();
+    await page.locator("#sb-fresh-name").fill("b");
+    await expect(bar).toBeVisible();
+    await page.locator("#sb-fresh-name").fill("a");
+    await expect(bar).toBeHidden();
+  });
+
+  test("a submit the page handles itself hides the bar at once", async ({ page }) => {
+    const bar = await addBar(
+      page,
+      "sb-own",
+      '<form id="sb-own" onsubmit="event.preventDefault()"><input id="sb-own-name" name="n" value="a"></form>',
+      true,
+    );
+    await page.locator("#sb-own-name").fill("b");
+    await expect(bar).toBeVisible();
+    await bar.getByRole("button", { name: "Save" }).click();
+    await expect(bar).toBeHidden();
+  });
+
+  test("a plain POST keeps the bar up until the next page arrives", async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/sb-post", async (route) => {
+      await held;
+      await route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Saved</title><p>Saved</p>" });
+    });
+    const bar = await addBar(
+      page,
+      "sb-post",
+      '<form id="sb-post" method="post" action="/sb-post"><input id="sb-post-name" name="n" value="a"></form>',
+      true,
+    );
+    await page.locator("#sb-post-name").fill("b");
+    await expect(bar).toBeVisible();
+    // Playwright will not query a page that is leaving, so the old page notes
+    // in sessionStorage if its bar is ever hidden.
+    await page.evaluate(() => {
+      sessionStorage.removeItem("sb-hid");
+      const bar = document.querySelector(".save-bar[data-form=sb-post]")!;
+      new MutationObserver(() => {
+        if ((bar as HTMLElement).hidden) sessionStorage.setItem("sb-hid", "1");
+      }).observe(bar, { attributes: true, attributeFilter: ["hidden"] });
+    });
+    await bar.getByRole("button", { name: "Save" }).click({ noWaitAfter: true });
+    // The request is on its way and the old page is still here.
+    await page.waitForTimeout(400);
+    release();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("sb-hid"))).toBeNull();
+  });
+
   test("a checkbox change is seen", async ({ page }) => {
     const bar = page.locator('.save-bar[data-form="sb-form"]');
     await page.getByLabel("Visible in store").check();

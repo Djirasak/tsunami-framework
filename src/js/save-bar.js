@@ -2,8 +2,12 @@
 // its saved values and sets data-dirty="true|false" on the bar.
 // Saved values are the native defaults (value / checked / selected
 // attributes), so <button type="reset" form="form-id"> is Discard.
-// A bar written without `hidden` always shows. data-warn-on-leave asks before
-// the page is left with unsaved changes. The form receives bubbling
+// A bar written without `hidden` shows from the start (a new record, a failed
+// save) and hides once the form is saved (a submit or markClean()); after that
+// it shows and hides like any other. A submit that loads the next page (a plain
+// POST) keeps the bar up until that page arrives; a submit the page handles
+// itself (preventDefault(), htmx) hides it at once. data-warn-on-leave asks
+// before the page is left with unsaved changes. The form receives bubbling
 // tsunami:dirty and tsunami:clean events.
 // API: window.tsunami.saveBar.check(barOrForm), .markClean(barOrForm).
 
@@ -20,6 +24,7 @@ const snapshots = new WeakMap();
 const autoHide = new WeakMap();
 const leaving = new WeakSet();
 const lastState = new WeakMap();
+const holding = new WeakSet(); // forms posted for a page that has not come yet
 
 const fileKey = (el) =>
   [...el.files].map((f) => `${f.name}:${f.size}:${f.lastModified}`).join("|");
@@ -71,7 +76,7 @@ function check(target) {
   const dirty = isDirty(form);
   for (const bar of bars) {
     if (!autoHide.has(bar)) autoHide.set(bar, bar.hidden);
-    if (autoHide.get(bar)) bar.hidden = !dirty;
+    if (autoHide.get(bar) && !holding.has(form)) bar.hidden = !dirty;
     bar.dataset.dirty = String(dirty);
   }
   const was = lastState.get(form) ?? false;
@@ -98,6 +103,8 @@ function markClean(target) {
     else if (!snapped(el) && "defaultValue" in el) el.defaultValue = el.value;
   }
   snapshot(form);
+  // A bar written without hidden now hides like the others.
+  for (const bar of barsFor(form)) autoHide.set(bar, true);
   check(form);
 }
 
@@ -114,6 +121,7 @@ const onEdit = (e) => {
     e.target.form ?? (e.target instanceof HTMLFormElement && e.target);
   if (!watched(form)) return;
   leaving.delete(form);
+  holding.delete(form);
   check(form);
 };
 document.addEventListener("input", onEdit);
@@ -122,9 +130,29 @@ document.addEventListener("change", onEdit);
 document.addEventListener("reset", (e) => {
   if (watched(e.target)) setTimeout(() => check(e.target));
 });
-// After a submit the values count as saved.
+// After a submit the values count as saved. A plain POST leaves the page, so
+// the bar stays up until the next page arrives; a submit that was cancelled
+// (preventDefault(), htmx) is handled by the page and hides the bar at once.
+// The event's final state is read a task later, once every listener has run.
 document.addEventListener("submit", (e) => {
-  if (watched(e.target)) markClean(e.target);
+  const form = e.target;
+  if (!watched(form)) return;
+  holding.add(form);
+  markClean(form);
+  setTimeout(() => {
+    if (!e.defaultPrevented) return;
+    holding.delete(form);
+    check(form);
+  });
+});
+// Back to a page kept in memory: the post did not leave, so nothing is awaited.
+window.addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  for (const bar of document.querySelectorAll(".save-bar[data-form]")) {
+    const form = formOf(bar);
+    if (form) holding.delete(form);
+    check(bar);
+  }
 });
 // A link in the bar (Discard as href="") leaves without asking.
 document.addEventListener("click", (e) => {
