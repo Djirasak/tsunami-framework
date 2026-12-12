@@ -120,6 +120,29 @@ test.describe("Tabs", () => {
   });
 });
 
+test.describe("Tabs that go to another page", () => {
+  test("a nav of links is styled without a script and marks the current page", async ({ page }) => {
+    await open(page, "/docs/tabs");
+    const nav = page.locator('nav.tabs[aria-label="Order"]');
+    const current = nav.locator('a[aria-current="page"]');
+    const other = nav.getByRole("link", { name: "Payments" });
+    const style = (l: typeof current) =>
+      l.evaluate((el) => {
+        const c = getComputedStyle(el);
+        return { bg: c.backgroundColor, color: c.color, deco: c.textDecorationLine };
+      });
+    const on = await style(current);
+    const off = await style(other);
+    expect(on.deco).toBe("none");
+    expect(on.bg).not.toBe("rgba(0, 0, 0, 0)");
+    expect(off.bg).toBe("rgba(0, 0, 0, 0)");
+    expect(on.color).not.toBe(off.color);
+    // tabs.js leaves it alone: no roles, no tab stops changed.
+    await expect(nav.locator("[role]")).toHaveCount(0);
+    await expect(nav.locator("[tabindex]")).toHaveCount(0);
+  });
+});
+
 test.describe("Tree", () => {
   const tree = (page: import("@playwright/test").Page) =>
     page.getByRole("navigation", { name: "Help articles" });
