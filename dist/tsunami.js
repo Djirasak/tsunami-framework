@@ -1,4 +1,4 @@
-/* tsunami v1.6.0 */
+/* tsunami v1.6.1 */
 // src/js/i18n.js
 var catalogs = {
   en: {

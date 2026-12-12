@@ -6,6 +6,8 @@ Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-12
+
 ### Fixed
 
 - Docs: the site loads again on Cloudflare Workers (every page answered "Error 1101, Worker threw exception"). The pages, their HTML and the versions they quote are packed into the app when it is built, because a Worker cannot read `site/content/` from disk, and the OpenNext adapter is 1.20.20, the first that works with Next.js 16.5.1.
@@ -230,7 +232,8 @@ First release. Semantic HTML and `data-*` attributes, with no runtime dependenci
 - `.h1` to `.h6` classes that give any element the look of a heading.
 - A Claude skill (`.claude/skills/tsunami`) that describes the classes and `data-*` attributes.
 
-[Unreleased]: https://github.com/Djirasak/tsunami-framework/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/Djirasak/tsunami-framework/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/Djirasak/tsunami-framework/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/Djirasak/tsunami-framework/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Djirasak/tsunami-framework/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Djirasak/tsunami-framework/compare/v1.3.0...v1.4.0
