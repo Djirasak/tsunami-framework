@@ -10,6 +10,23 @@ Versions follow [semantic versioning](https://semver.org).
 
 - Select, remote options: a result can include an `extra` object. It is saved on the option as `data-extra` and sent in the `tsunami:select:change` event (`selected[].extra`, `null` when there is none), so no second request is needed.
 - Select, remote options: cursor pagination. When the reply has `pagination.next` (a cursor), the next page is asked with `?cursor=` in place of `?page=`, and `pagination.more` still says whether there is one. Page-number paging works as before.
+- Tabs to another page: a `<nav class="tabs">` of links with `<a aria-current="page">` on the current one is styled without any script (`data-variant="line"` and `data-size="sm"` go on the `nav`), so Back no longer shows the wrong tab. `role="tab"` stays for panels in the same page.
+
+- Date picker: `data-time="24"` (or `"12"` for AM and PM) picks a time as well as the date. The value is `YYYY-MM-DD HH:MM` on a 24-hour clock, in the hidden input, `value` and the `change` event, whichever clock is shown. A typed value takes either clock; a day click keeps the panel open and moves focus to the hour; the page hears `change` when a slider is let go. One date only: `data-time` with `data-mode="range"` is an error.
+- JSON viewer: a string that is an http, https or file URL is a link.
+
+### Changed
+
+- Date picker: the week starts on Sunday. Pass `firstWeekday: 1` to `mount()` for Monday.
+- JSON viewer: an object's keys are shown in alphabetical order. The text in the textarea keeps its own order.
+- Save bar: a bar written without `hidden` hides once the form is saved (a submit or `markClean()`), then shows and hides like any other. Before, it stayed up after Save.
+- Save bar: a submit that loads the next page (a plain POST) keeps the bar up until that page arrives; before, it hid the moment Save was pressed. A submit the page handles itself (`preventDefault()`, htmx) still hides it at once.
+
+### Fixed
+
+- Date picker: a range shown on two months no longer draws a day twice. Each month shows only its own days (before, the days of the month next to it repeated the other grid's, so a range looked as if it started twice). One month still shows its neighbours' days.
+- Code editor: Monaco's loader is found by a hashed file name too (`vs/loader.<hash>.js`, from Django's manifest storage). Before, the editor threw "A code editor needs Monaco" on such a page.
+- Select (multiple): a long chip is cut short with an ellipsis and keeps its remove button.
 
 ## [1.5.0] - 2026-11-16
 
