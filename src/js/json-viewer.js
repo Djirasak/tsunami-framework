@@ -1,6 +1,9 @@
 // JSON viewer: .json-viewer > textarea holds the JSON (the form sends it).
 // The script adds .json-viewer-toolbar (Show raw / Collapse all / Expand all)
 // and ul.json-viewer-tree; data-view="parsed|raw" and data-collapsed set the start.
+// An object's keys are shown in alphabetical order (the text in the textarea
+// keeps its own order), and a string that is an http, https or file URL is a
+// link.
 // API: window.tsunami.jsonViewer = { expand(el), collapse(el), view(el, v?), value(el, v?) }.
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -8,6 +11,10 @@ const h = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+
+// A string is a link only when it is wholly an http, https or file URL, so a
+// javascript: or data: string is never turned into one.
+const URL_TEXT = /^(?:https?|file):\/\/[^\s]+$/i;
 
 const kind = (v) =>
   v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
@@ -22,10 +29,15 @@ function node(value, key, comma) {
     type === "array"
       ? value.map((v) => [undefined, v])
       : type === "object"
-        ? Object.entries(value)
+        ? Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         : null;
   const [open, close] = type === "array" ? ["[", "]"] : ["{", "}"];
-  if (!entries) {
+  if (type === "string" && URL_TEXT.test(value)) {
+    const link = h("a", "link", JSON.stringify(value));
+    link.dataset.variant = "primary";
+    link.href = value;
+    li.append(link);
+  } else if (!entries) {
     li.append(h("span", `json-viewer-${type}`, JSON.stringify(value)));
   } else if (!entries.length) {
     li.append(open + close);

@@ -942,6 +942,38 @@ test.describe("JSON viewer", () => {
     await expect(v.locator(".json-viewer-tree")).toBeVisible();
   });
 
+  test("keys are in alphabetical order and a URL string is a link", async ({ page }) => {
+    await page.evaluate(() => {
+      const div = document.createElement("div");
+      div.className = "json-viewer";
+      div.id = "jv-links";
+      const area = document.createElement("textarea");
+      area.className = "input";
+      area.setAttribute("aria-label", "Links");
+      area.value = JSON.stringify({
+        zebra: 1,
+        site: "https://example.com/a?b=1",
+        file: "file:///tmp/a.txt",
+        script: "javascript:alert(1)",
+        words: "see https://example.com now",
+        apple: { z: 1, a: 2 },
+      });
+      div.append(area);
+      document.querySelector("main")!.append(div);
+    });
+    const v = page.locator("#jv-links");
+    const keys = await v.locator(".json-viewer-key").allTextContents();
+    expect(keys).toEqual(["apple", "a", "z", "file", "script", "site", "words", "zebra"]);
+    const links = v.locator("a.link");
+    await expect(links).toHaveCount(2);
+    await expect(links.nth(0)).toHaveAttribute("href", "file:///tmp/a.txt");
+    await expect(links.nth(1)).toHaveAttribute("href", "https://example.com/a?b=1");
+    await expect(v.locator("a[href^='javascript']")).toHaveCount(0);
+    // The text keeps its own order.
+    await v.getByRole("button", { name: "Show raw" }).click();
+    expect(await v.locator("textarea").inputValue()).toMatch(/"zebra": 1,\s+"site"/);
+  });
+
   test("data-collapsed starts with nested nodes closed", async ({ page }) => {
     const v = page.locator("#jv-collapsed");
     await expect(v.locator("details[data-kind=array]").first()).not.toHaveAttribute(
