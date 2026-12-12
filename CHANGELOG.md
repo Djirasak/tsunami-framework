@@ -6,6 +6,11 @@ Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Select, remote options: a result can include an `extra` object. It is saved on the option as `data-extra` and sent in the `tsunami:select:change` event (`selected[].extra`, `null` when there is none), so no second request is needed.
+- Select, remote options: cursor pagination. When the reply has `pagination.next` (a cursor), the next page is asked with `?cursor=` in place of `?page=`, and `pagination.more` still says whether there is one. Page-number paging works as before.
+
 ## [1.5.0] - 2026-11-16
 
 ### Added
