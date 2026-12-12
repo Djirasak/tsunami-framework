@@ -314,6 +314,26 @@ test.describe("Select", () => {
     ]);
   });
 
+  test("a long chip is cut short with an ellipsis and keeps its remove button", async ({ page }) => {
+    await page.evaluate(() => {
+      const div = document.createElement("div");
+      div.className = "select";
+      div.style.width = "14rem";
+      div.innerHTML = `<select name="long" multiple aria-label="Long">
+        <option value="a" selected>${"A very long option name ".repeat(8)}</option><option value="b">Short</option>
+      </select>`;
+      document.querySelector("main")!.append(div);
+    });
+    const chip = page.locator('.select:has([name="long"]) > div > span').first();
+    const label = chip.locator("> span");
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await label.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+    const box = (await chip.boundingBox())!;
+    const remove = (await chip.getByRole("button").boundingBox())!;
+    expect(remove.x + remove.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  });
+
   test("a multiple select with data-placeholder leaves the empty option out", async ({ page }) => {
     await page.evaluate(() => {
       const div = document.createElement("div");

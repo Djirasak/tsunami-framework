@@ -134,7 +134,7 @@ function paint(root) {
       });
       x.append(h("i", { class: "icon icon-x", "aria-hidden": "true" }));
       x.option = o;
-      input.before(h("span", {}, label(o), x));
+      input.before(h("span", {}, h("span", {}, label(o)), x));
     }
     input.placeholder = on.length ? "" : (ph ?? "");
   } else if (st.inControl) {
