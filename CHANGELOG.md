@@ -6,6 +6,10 @@ Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- Docs: the site loads again on Cloudflare Workers (every page answered "Error 1101, Worker threw exception"). The pages, their HTML and the versions they quote are packed into the app when it is built, because a Worker cannot read `site/content/` from disk, and the OpenNext adapter is 1.20.20, the first that works with Next.js 16.5.1.
+
 ## [1.6.0] - 2026-12-12
 
 ### Added

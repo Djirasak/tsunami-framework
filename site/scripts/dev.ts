@@ -51,6 +51,21 @@ watch(`${root}/src`, { recursive: true }, () => {
   timer = setTimeout(rebuild, 300);
 });
 
+let packing: ReturnType<typeof setTimeout> | undefined;
+const pack = () => {
+  clearTimeout(packing);
+  packing = setTimeout(async () => {
+    const run = Bun.spawn(["bun", "scripts/content.ts"], {
+      cwd: site,
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    if ((await run.exited) !== 0) console.log("[content] packing failed (see above)");
+  }, 100);
+};
+watch(`${site}/content`, { recursive: true }, pack);
+watch(`${root}/package.json`, pack);
+
 const stop = () => {
   next?.kill();
   process.exit(0);

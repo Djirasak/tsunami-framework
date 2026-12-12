@@ -1,5 +1,6 @@
 // Copy the framework's built files into public/, so the docs load the same
-// /dist, /fonts and /flags paths as before. The copies are not committed.
+// /dist, /fonts and /flags paths as before, then pack content/ for the app
+// (scripts/content.ts). The copies and the pack are not committed.
 // `bun scripts/sync.ts --build` runs the root build first (predev and
 // prebuild use it); without the flag dist/ must already exist.
 import { $ } from "bun";
@@ -32,4 +33,5 @@ if (tidy) {
   await $`git checkout -- dist`.cwd(root).quiet();
   await $`git clean -fdq dist`.cwd(root).quiet();
 }
-console.log("synced dist, fonts, flags into site/public");
+await $`bun scripts/content.ts`.cwd(site);
+console.log("synced dist, fonts, flags into site/public and packed content/");
