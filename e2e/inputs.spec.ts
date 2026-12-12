@@ -241,6 +241,79 @@ test.describe("Select", () => {
     await expect(field(page, "remote-opt")).toHaveValue("");
   });
 
+  test("data-url: pagination.next is sent back as ?cursor= (no page) for the next page", async ({ page }) => {
+    const seen: Array<string | null> = [];
+    await page.route("**/cursor-colours.json*", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const cursor = params.get("cursor");
+      seen.push(cursor ?? (params.has("page") ? `page=${params.get("page")}` : "none"));
+      route.fulfill({
+        json:
+          cursor === "c2"
+            ? { results: [{ id: "b", text: "Blue" }], pagination: { more: false } }
+            : { results: [{ id: "r", text: "Red" }, { id: "g", text: "Green" }], pagination: { more: true, next: "c2" } },
+      });
+    });
+    const combo = await addSelect(page, "cursor", { "data-url": "/cursor-colours.json", "data-placeholder": "Pick one" }, true);
+    await combo.click();
+    await expect.poll(() => listed(page)).toEqual(["Red", "Green", "Blue"]);
+    // Page 1 is asked by number; the next one by cursor alone, with no page.
+    expect(seen).toEqual(["page=1", "c2"]);
+  });
+
+  test("data-url: page-number paging still works without a cursor", async ({ page }) => {
+    const seen: string[] = [];
+    await page.route("**/paged-colours.json*", (route) => {
+      const n = new URL(route.request().url()).searchParams.get("page")!;
+      seen.push(n);
+      route.fulfill({
+        json:
+          n === "1"
+            ? { results: [{ id: "r", text: "Red" }], pagination: { more: true } }
+            : { results: [{ id: "g", text: "Green" }], pagination: { more: false } },
+      });
+    });
+    const combo = await addSelect(page, "paged", { "data-url": "/paged-colours.json", "data-placeholder": "Pick one" }, true);
+    await combo.click();
+    await expect.poll(() => listed(page)).toEqual(["Red", "Green"]);
+    expect(seen).toEqual(["1", "2"]);
+  });
+
+  test("data-url: extra is saved as data-extra and sent in the change event", async ({ page }) => {
+    await page.route("**/extra-colours.json*", (route) =>
+      route.fulfill({
+        json: {
+          results: [
+            { id: "r", text: "Red", extra: { hex: "#f00", tags: ["warm"] } },
+            { id: "g", text: "Green" },
+          ],
+        },
+      }),
+    );
+    const combo = await addSelect(page, "extra", { "data-url": "/extra-colours.json", "data-placeholder": "Pick one" }, true);
+    await page.evaluate(() => {
+      document.addEventListener("tsunami:select:change", (e) => {
+        (window as any).__change = (e as CustomEvent).detail;
+      });
+    });
+    await combo.click();
+    await expect.poll(() => listed(page)).toEqual(["Red", "Green"]);
+    await page.getByRole("option", { name: "Red" }).click();
+    await expect(field(page, "extra").locator("option[value=r]")).toHaveAttribute(
+      "data-extra",
+      '{"hex":"#f00","tags":["warm"]}',
+    );
+    expect(await page.evaluate(() => (window as any).__change.selected)).toEqual([
+      { value: "r", label: "Red", extra: { hex: "#f00", tags: ["warm"] } },
+    ]);
+    // An option without extra reports null.
+    await combo.click();
+    await page.getByRole("option", { name: "Green" }).click();
+    expect(await page.evaluate(() => (window as any).__change.selected)).toEqual([
+      { value: "g", label: "Green", extra: null },
+    ]);
+  });
+
   test("a multiple select with data-placeholder leaves the empty option out", async ({ page }) => {
     await page.evaluate(() => {
       const div = document.createElement("div");
