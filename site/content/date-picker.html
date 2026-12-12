@@ -1489,6 +1489,71 @@
           </section>
 
           <section>
+            <h2>data-time picks a time as well as the date</h2>
+            <p>
+              <code>data-time="24"</code> adds a time on a 24-hour clock;
+              <code>"12"</code> shows AM and PM. The value is always
+              <code>YYYY-MM-DD HH:MM</code> on a 24-hour clock, in the hidden
+              input, <code>value</code> and the <code>change</code> event,
+              whichever clock is shown. A typed value takes either clock
+              (<code>14:30</code> or <code>2:30 PM</code>); a date without a
+              time is not valid. A click on a day keeps the panel open and moves
+              focus to the hour; Escape, a click outside or Tab out closes it.
+              The page hears <code>change</code> when a slider is let go, not on
+              every step. It is one date and one time, so it does not go with
+              <code>data-mode="range"</code> (an error), and presets are not
+              used with it.
+            </p>
+            <div class="docs-preview">
+              <div class="stack docs-narrow">
+                <div class="field">
+                  <label for="dp-time-24">Publish at</label>
+                  <div class="date-picker" data-time="24">
+                    <input
+                      class="input"
+                      type="text"
+                      id="dp-time-24"
+                      value="2026-05-29 14:30"
+                      placeholder="YYYY-MM-DD HH:MM"
+                    />
+                    <div data-popover aria-hidden="true"></div>
+                    <input type="hidden" name="publish_at" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="dp-time-12">Expires</label>
+                  <div class="date-picker" data-time="12" data-format="long">
+                    <input
+                      class="input"
+                      type="text"
+                      id="dp-time-12"
+                      placeholder="Choose a date and time"
+                    />
+                    <div data-popover aria-hidden="true"></div>
+                    <input type="hidden" name="expires" value="2026-05-29 23:59" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <pre><code>&lt;div class="date-picker" data-time="24"&gt;
+  &lt;input class="input" type="text" placeholder="YYYY-MM-DD HH:MM" /&gt;
+  &lt;div data-popover aria-hidden="true"&gt;&lt;/div&gt;
+  &lt;input type="hidden" name="publish_at" /&gt;
+&lt;/div&gt;</code></pre>
+          </section>
+
+          <section>
+            <h2>The week starts on Sunday</h2>
+            <p>
+              The calendar starts its week on Sunday. Pass
+              <code>firstWeekday: 1</code> to <code>mount()</code> for Monday.
+              A range shows two months side by side from 768px; each month
+              then shows only its own days, so a day in the range is drawn once
+              (one month still shows the days of the months next to it).
+            </p>
+          </section>
+
+          <section>
             <h2>Other library options go through mount()</h2>
             <p>
               Pass any option of Vanilla Calendar Pro when starting the date
@@ -1500,7 +1565,7 @@
               replaces the library's words one by one.
             </p>
             <pre><code>tsunami.datePicker.mount(document.getElementById("delivery-date"), {
-  firstWeekday: 0,
+  firstWeekday: 1,
   disableWeekdays: [0, 6],
 });</code></pre>
           </section>
@@ -1735,6 +1800,19 @@
                       A start and an end date, chosen with two clicks. Two
                       months show side by side from 768px wide, one below that.
                       Without it, one date.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>data-time</code></td>
+                    <td>
+                      <code>24</code>, <code>12</code>, on
+                      <code>.date-picker</code>
+                    </td>
+                    <td>
+                      A time as well as the date, on a 24-hour clock or with AM
+                      and PM. The value is <code>YYYY-MM-DD HH:MM</code> on a
+                      24-hour clock. One date only: not with
+                      <code>data-mode="range"</code>.
                     </td>
                   </tr>
                   <tr>

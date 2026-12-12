@@ -4,6 +4,8 @@
 // chromium); set CHROMIUM_PATH to use a browser you already have.
 //   --url=<origin>   where the docs run (default http://localhost:5477)
 //   --page=<text>    only pages whose path contains the text (end it with $ to match one page exactly, like --page=/$)
+//   --shard=<i>/<n>  only the i-th of n parts of the pages (1-based; CI runs several
+//                    parts at once, each on its own machine, and writes a11y-<i>.json)
 //   --all            also report moderate and minor problems (default: serious
 //                    and critical only, which fail the check)
 // axe skips what Tsunami does not own or cannot get wrong: Monaco and TinyMCE draw
@@ -16,6 +18,11 @@ const arg = (name: string) =>
   process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const origin = (arg("url") ?? "http://localhost:5477").replace(/\/$/, "");
 const only = arg("page");
+const [shardIndex, shardCount] = (arg("shard") ?? "1/1").split("/").map(Number);
+if (!(shardCount >= 1 && shardIndex >= 1 && shardIndex <= shardCount)) {
+  console.error('--shard is "<i>/<n>", counted from 1, such as --shard=2/4');
+  process.exit(2);
+}
 const all = process.argv.includes("--all");
 const FAILS = all
   ? new Set(["critical", "serious", "moderate", "minor"])
@@ -30,16 +37,20 @@ const SKIP = [
 const root = join(import.meta.dir, "..");
 const content = join(root, "site", "content");
 const read = (f: string) => JSON.parse(readFileSync(join(content, f), "utf8"));
-const paths = [
+const everyPage = [
   "/",
   ...Object.keys(read("pages.json")).map((s) =>
     s === "index" ? "/docs" : `/docs/${s}`,
   ),
   ...Object.keys(read("examples.json")).map((s) => `/examples/${s}`),
-].filter(
-  (p) =>
-    !only || (only.endsWith("$") ? p === only.slice(0, -1) : p.includes(only)),
-);
+];
+const paths = everyPage
+  .filter(
+    (p) =>
+      !only || (only.endsWith("$") ? p === only.slice(0, -1) : p.includes(only)),
+  )
+  // The pages are dealt out in turn, so each part gets some of every kind.
+  .filter((_, i) => i % shardCount === shardIndex - 1);
 
 const axe = readFileSync(
   join(root, "node_modules", "axe-core", "axe.min.js"),
@@ -137,13 +148,13 @@ console.log(
     ? `\n✗ ${total} problems on ${paths.length} pages`
     : `\n✓ ${paths.length} pages, light, dark and phone width: no ${all ? "" : "serious or critical "}problems`,
 );
-// With REPORT_DIR set (CI), the result also goes to $REPORT_DIR/a11y.json for the
-// run summary (scripts/ci-summary.ts).
+// With REPORT_DIR set (CI), the result also goes to $REPORT_DIR/a11y.json (a11y-<i>.json
+// for a part) for the run summary (scripts/ci-summary.ts).
 const dir = process.env.REPORT_DIR;
 if (dir) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(
-    `${dir}/a11y.json`,
+    `${dir}/${shardCount > 1 ? `a11y-${shardIndex}` : "a11y"}.json`,
     JSON.stringify({
       pages: paths.length,
       views: views.length,

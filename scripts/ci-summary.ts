@@ -1,11 +1,13 @@
 // One summary for a whole CI run: bun scripts/ci-summary.ts [reports-dir]
 // The jobs leave small JSON reports (size.json from the check job, e2e-<browser>.json
 // from Playwright, a11y.json from the accessibility scan); the last job gathers
-// them here and writes one table to $GITHUB_STEP_SUMMARY. CHECK, E2E and A11Y hold
-// the job results (success, failure, skipped, cancelled), for the jobs that left
-// no report. Without GITHUB_STEP_SUMMARY it prints the summary. It always exits 0:
+// them here and writes one table to $GITHUB_STEP_SUMMARY. A job that runs in parts
+// (shards) leaves one report per part, e2e-<browser>-<i>.json and a11y-<i>.json,
+// and they are added up; E2E_SHARDS and A11Y_SHARDS say how many parts to expect,
+// so a part that never reported fails its row. CHECK, E2E and A11Y hold the job
+// results (success, failure, skipped, cancelled), for the jobs that left no report. Without GITHUB_STEP_SUMMARY it prints the summary. It always exits 0:
 // a failing job already marks the run.
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dir = process.argv[2] ?? "reports";
@@ -13,6 +15,17 @@ const read = <T>(name: string): T | null => {
   const file = join(dir, name);
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
 };
+
+// Every report of a job: `<stem>.json`, or one `<stem>-<part>.json` per shard.
+const readAll = <T>(stem: string): T[] => {
+  if (!existsSync(dir)) return [];
+  const own = new RegExp(`^${stem}(-\\d+)?\\.json$`);
+  return readdirSync(dir)
+    .filter((f) => own.test(f))
+    .sort()
+    .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as T);
+};
+const expected = (env = "") => Math.max(1, Number(env) || 1);
 
 const esc = (t: string) =>
   t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|");
@@ -64,7 +77,20 @@ const name = (b: string) => ({ chromium: "Chromium", firefox: "Firefox", webkit:
 const hits: Hit[] = [];
 const e2e = job(process.env.E2E);
 for (const browser of browsers) {
-  const report = read<Report>(`e2e-${browser}.json`);
+  const parts = readAll<Report>(`e2e-${browser}`);
+  // The parts are added up; they ran side by side, so the time is the longest one.
+  const report: Report | undefined = parts.length
+    ? {
+        stats: {
+          duration: Math.max(...parts.map((p) => p.stats.duration)),
+          expected: parts.reduce((n, p) => n + p.stats.expected, 0),
+          unexpected: parts.reduce((n, p) => n + p.stats.unexpected, 0),
+          flaky: parts.reduce((n, p) => n + p.stats.flaky, 0),
+          skipped: parts.reduce((n, p) => n + p.stats.skipped, 0),
+        },
+        suites: parts.flatMap((p) => p.suites),
+      }
+    : undefined;
   if (!report) {
     // The matrix shares one result: without a report this browser never got to its tests.
     rows.push({ ok: e2e.ok === null ? null : false, name: name(browser), result: e2e.ok === null ? e2e.text : "no report", time: "" });
@@ -84,13 +110,15 @@ for (const browser of browsers) {
     for (const child of suite.suites ?? []) walk(child, [...path, child.title], file);
   };
   for (const suite of report.suites) walk(suite, [], suite.file ?? suite.title);
-  const { expected, unexpected, flaky, skipped, duration } = report.stats;
+  const { expected: passed, unexpected, flaky, skipped, duration } = report.stats;
+  const missing = expected(process.env.E2E_SHARDS) - parts.length;
   rows.push({
-    ok: unexpected === 0,
+    ok: unexpected === 0 && missing <= 0,
     name: name(browser),
     result: [
-      `${expected} passed`,
+      `${passed} passed`,
       unexpected ? `**${unexpected} failed**` : "",
+      missing > 0 ? `**${missing} of ${expected(process.env.E2E_SHARDS)} parts never reported**` : "",
       flaky ? `${flaky} flaky` : "",
       skipped ? `${skipped} skipped` : "",
     ]
@@ -108,12 +136,36 @@ type A11y = {
   ms: number;
   rules: { id: string; impact: string; help: string; count: number; pages: string[] }[];
 };
-const a11y = read<A11y>("a11y.json");
+const a11yParts = readAll<A11y>("a11y");
+// The parts are added up; a rule found in several is one row, its pages together.
+const a11y: A11y | undefined = a11yParts.length
+  ? {
+      pages: a11yParts.reduce((n, p) => n + p.pages, 0),
+      views: a11yParts[0].views,
+      total: a11yParts.reduce((n, p) => n + p.total, 0),
+      ms: Math.max(...a11yParts.map((p) => p.ms)),
+      rules: [...new Map(a11yParts.flatMap((p) => p.rules).map((r) => [r.id, r] as const)).keys()].map((id) => {
+        const same = a11yParts.flatMap((p) => p.rules).filter((r) => r.id === id);
+        return {
+          ...same[0],
+          count: same.reduce((n, r) => n + r.count, 0),
+          pages: [...new Set(same.flatMap((r) => r.pages))],
+        };
+      }),
+    }
+  : undefined;
+const a11yMissing = expected(process.env.A11Y_SHARDS) - a11yParts.length;
 if (a11y)
   rows.push({
-    ok: a11y.total === 0,
+    ok: a11y.total === 0 && a11yMissing <= 0,
     name: "Accessibility",
-    result: `${a11y.pages} pages × ${a11y.views} views · ${a11y.total ? `**${a11y.total} problems**` : "no serious problems"}`,
+    result: [
+      `${a11y.pages} pages × ${a11y.views} views`,
+      a11y.total ? `**${a11y.total} problems**` : "no serious problems",
+      a11yMissing > 0 ? `**${a11yMissing} of ${expected(process.env.A11Y_SHARDS)} parts never reported**` : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
     time: time(a11y.ms),
   });
 else {

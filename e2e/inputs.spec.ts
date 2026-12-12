@@ -241,6 +241,99 @@ test.describe("Select", () => {
     await expect(field(page, "remote-opt")).toHaveValue("");
   });
 
+  test("data-url: pagination.next is sent back as ?cursor= (no page) for the next page", async ({ page }) => {
+    const seen: Array<string | null> = [];
+    await page.route("**/cursor-colours.json*", (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const cursor = params.get("cursor");
+      seen.push(cursor ?? (params.has("page") ? `page=${params.get("page")}` : "none"));
+      route.fulfill({
+        json:
+          cursor === "c2"
+            ? { results: [{ id: "b", text: "Blue" }], pagination: { more: false } }
+            : { results: [{ id: "r", text: "Red" }, { id: "g", text: "Green" }], pagination: { more: true, next: "c2" } },
+      });
+    });
+    const combo = await addSelect(page, "cursor", { "data-url": "/cursor-colours.json", "data-placeholder": "Pick one" }, true);
+    await combo.click();
+    await expect.poll(() => listed(page)).toEqual(["Red", "Green", "Blue"]);
+    // Page 1 is asked by number; the next one by cursor alone, with no page.
+    expect(seen).toEqual(["page=1", "c2"]);
+  });
+
+  test("data-url: page-number paging still works without a cursor", async ({ page }) => {
+    const seen: string[] = [];
+    await page.route("**/paged-colours.json*", (route) => {
+      const n = new URL(route.request().url()).searchParams.get("page")!;
+      seen.push(n);
+      route.fulfill({
+        json:
+          n === "1"
+            ? { results: [{ id: "r", text: "Red" }], pagination: { more: true } }
+            : { results: [{ id: "g", text: "Green" }], pagination: { more: false } },
+      });
+    });
+    const combo = await addSelect(page, "paged", { "data-url": "/paged-colours.json", "data-placeholder": "Pick one" }, true);
+    await combo.click();
+    await expect.poll(() => listed(page)).toEqual(["Red", "Green"]);
+    expect(seen).toEqual(["1", "2"]);
+  });
+
+  test("data-url: extra is saved as data-extra and sent in the change event", async ({ page }) => {
+    await page.route("**/extra-colours.json*", (route) =>
+      route.fulfill({
+        json: {
+          results: [
+            { id: "r", text: "Red", extra: { hex: "#f00", tags: ["warm"] } },
+            { id: "g", text: "Green" },
+          ],
+        },
+      }),
+    );
+    const combo = await addSelect(page, "extra", { "data-url": "/extra-colours.json", "data-placeholder": "Pick one" }, true);
+    await page.evaluate(() => {
+      document.addEventListener("tsunami:select:change", (e) => {
+        (window as any).__change = (e as CustomEvent).detail;
+      });
+    });
+    await combo.click();
+    await expect.poll(() => listed(page)).toEqual(["Red", "Green"]);
+    await page.getByRole("option", { name: "Red" }).click();
+    await expect(field(page, "extra").locator("option[value=r]")).toHaveAttribute(
+      "data-extra",
+      '{"hex":"#f00","tags":["warm"]}',
+    );
+    expect(await page.evaluate(() => (window as any).__change.selected)).toEqual([
+      { value: "r", label: "Red", extra: { hex: "#f00", tags: ["warm"] } },
+    ]);
+    // An option without extra reports null.
+    await combo.click();
+    await page.getByRole("option", { name: "Green" }).click();
+    expect(await page.evaluate(() => (window as any).__change.selected)).toEqual([
+      { value: "g", label: "Green", extra: null },
+    ]);
+  });
+
+  test("a long chip is cut short with an ellipsis and keeps its remove button", async ({ page }) => {
+    await page.evaluate(() => {
+      const div = document.createElement("div");
+      div.className = "select";
+      div.style.width = "14rem";
+      div.innerHTML = `<select name="long" multiple aria-label="Long">
+        <option value="a" selected>${"A very long option name ".repeat(8)}</option><option value="b">Short</option>
+      </select>`;
+      document.querySelector("main")!.append(div);
+    });
+    const chip = page.locator('.select:has([name="long"]) > div > span').first();
+    const label = chip.locator("> span");
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await label.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+    const box = (await chip.boundingBox())!;
+    const remove = (await chip.getByRole("button").boundingBox())!;
+    expect(remove.x + remove.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  });
+
   test("a multiple select with data-placeholder leaves the empty option out", async ({ page }) => {
     await page.evaluate(() => {
       const div = document.createElement("div");
@@ -596,12 +689,14 @@ test.describe("Date picker", () => {
     await input.click();
     // Tab goes field, then calendar: put focus on the day button directly.
     await day(page, "May 29, 2026").focus();
-    // 2026-05-29 is a Friday; the week starts on Monday.
+    // 2026-05-29 is a Friday; the week starts on Sunday.
     await page.keyboard.press("Home");
-    await expect(day(page, "May 25, 2026")).toBeFocused();
+    await expect(day(page, "May 24, 2026")).toBeFocused();
     await page.keyboard.press("End");
-    await expect(day(page, "May 31, 2026")).toBeFocused();
+    await expect(day(page, "May 30, 2026")).toBeFocused();
     await page.keyboard.press("ArrowLeft");
+    await expect(day(page, "May 29, 2026")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
     await expect(day(page, "May 30, 2026")).toBeFocused();
     await page.keyboard.press("PageDown");
     await expect(day(page, "June 30, 2026")).toBeFocused();
@@ -611,6 +706,123 @@ test.describe("Date picker", () => {
     await expect(day(page, "May 30, 2027")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(input).toHaveValue("2027-05-30");
+  });
+
+  test("the week starts on Sunday", async ({ page }) => {
+    await page.getByLabel("Created from").click();
+    await expect(page.locator('[data-vc="week"]').first().locator("> *").first()).toHaveText("Sun");
+  });
+
+  test("two months side by side show only their own days, one month shows its neighbours", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await page.locator("#dp-range").click();
+    const range = page.getByRole("dialog", { name: "Choose dates" });
+    await expect(range).toBeVisible();
+    // The cells of the other months are left empty: no day, no button.
+    await expect(range.locator('[data-vc-date-month="prev"] button')).toHaveCount(0);
+    await expect(range.locator('[data-vc-date-month="next"] button')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByLabel("Created from").click();
+    const single = page.getByRole("dialog", { name: "Choose a date" });
+    await expect(single.locator('[data-vc-date-month="next"] button').first()).toBeVisible();
+  });
+
+  test.describe("data-time", () => {
+    const root = (page: Page, id: string) => page.locator(`.date-picker:has(#${id})`);
+    const hiddenOf = (page: Page, id: string) => root(page, id).locator('input[type="hidden"]');
+    // The picker's own change events, as the page hears them.
+    const record = (page: Page, id: string) =>
+      page.evaluate((id) => {
+        const log: string[] = [];
+        (window as any).__dpLog = log;
+        document.getElementById(id)!.closest(".date-picker")!.addEventListener("change", (e) => {
+          log.push((e as CustomEvent).detail.value);
+        });
+      }, id);
+
+    test("starts from the value; the value is a 24-hour time whatever the clock shown", async ({ page }) => {
+      await expect(page.locator("#dp-time-24")).toHaveValue("2026-05-29 14:30");
+      await expect(page.locator("#dp-time-12")).toHaveValue("May 29, 2026, 11:59 PM");
+      await expect(hiddenOf(page, "dp-time-12")).toHaveValue("2026-05-29 23:59");
+    });
+
+    test("a day click keeps the panel open and moves focus to the hour", async ({ page }) => {
+      await record(page, "dp-time-24");
+      const input = page.locator("#dp-time-24");
+      await input.click();
+      const panel = root(page, "dp-time-24").getByRole("dialog");
+      await panel.getByRole("button", { name: "May 12, 2026", exact: true }).click();
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("textbox", { name: "Hours" })).toBeFocused();
+      await expect(input).toHaveValue("2026-05-12 14:30");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-05-12 14:30");
+      expect(await page.evaluate(() => (window as any).__dpLog)).toEqual(["2026-05-12 14:30"]);
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+    });
+
+    test("focus reaches the hour even when the calendar is redrawn right after the click", async ({ page }) => {
+      // A redraw replaces the time fields; a slow machine can do it after the click was handled.
+      await page.evaluate(() => {
+        const root = document.querySelector<HTMLElement & { calendar: { update(o: object): void } }>(".date-picker:has(#dp-time-24)")!;
+        root.addEventListener("change", () => setTimeout(() => root.calendar.update({ dates: true, time: true } as object), 0));
+      });
+      await page.locator("#dp-time-24").click();
+      const panel = root(page, "dp-time-24").getByRole("dialog");
+      await panel.getByRole("button", { name: "May 12, 2026", exact: true }).click();
+      await expect(panel.getByRole("textbox", { name: "Hours" })).toBeFocused();
+    });
+
+    test("a slider changes the time; the page hears it once, when it is let go", async ({ page }) => {
+      await record(page, "dp-time-24");
+      const input = page.locator("#dp-time-24");
+      await input.click();
+      const panel = root(page, "dp-time-24").getByRole("dialog");
+      await panel.getByRole("slider", { name: /hours/i }).fill("9");
+      await expect(input).toHaveValue("2026-05-29 09:30");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-05-29 09:30");
+      expect(await page.evaluate(() => (window as any).__dpLog)).toEqual(["2026-05-29 09:30"]);
+    });
+
+    test("a typed value takes either clock; a date without a time is invalid", async ({ page }) => {
+      const input = page.locator("#dp-time-24");
+      await input.fill("2026-06-01 9:05 PM");
+      await input.press("Tab");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-06-01 21:05");
+      await expect(input).toHaveValue("2026-06-01 21:05");
+      await input.fill("2026-06-02");
+      await input.press("Tab");
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(hiddenOf(page, "dp-time-24")).toHaveValue("2026-06-01 21:05");
+    });
+
+    test("a bad data-time or a range with a time is an error", async ({ page }) => {
+      const messages = await page.evaluate(() => {
+        const out: string[] = [];
+        const make = (attrs: string) => {
+          const div = document.createElement("div");
+          div.className = "date-picker";
+          div.innerHTML = `<input class="input" type="text" aria-label="x"><div data-popover></div>`;
+          for (const [k, v] of Object.entries(JSON.parse(attrs))) div.setAttribute(k, v as string);
+          const orig = console.error;
+          console.error = (m: string) => out.push(String(m));
+          document.body.append(div);
+          return new Promise<void>((r) =>
+            setTimeout(() => {
+              console.error = orig;
+              r();
+            }, 50),
+          );
+        };
+        return make('{"data-time":"36"}')
+          .then(() => make('{"data-time":"24","data-mode":"range"}'))
+          .then(() => out);
+      });
+      expect(messages[0]).toContain('"12" or "24"');
+      expect(messages[1]).toContain("data-time and data-mode");
+    });
   });
 
   test("range: two clicks choose the start and the end", async ({ page }) => {

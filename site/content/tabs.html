@@ -1680,6 +1680,31 @@
             </p>
           </section>
           <section>
+            <h2>Tabs that go to another page</h2>
+            <p>
+              When each tab is its own page, write a
+              <code>&lt;nav class="tabs"&gt;</code> of links and put
+              <code>aria-current="page"</code> on the current one. It is styled
+              without any script, so Back never shows the wrong tab.
+              <code>role="tab"</code> is only for panels in the same page, and
+              <code>tabs.js</code> starts only a <code>.tabs</code> that holds a
+              <code>role="tablist"</code>. <code>data-variant="line"</code> and
+              <code>data-size="sm"</code> go on the <code>nav</code>.
+            </p>
+            <div class="docs-preview">
+              <nav class="tabs" aria-label="Order">
+                <a href="#" aria-current="page">Details</a>
+                <a href="#">Payments</a>
+                <a href="#">History</a>
+              </nav>
+            </div>
+            <pre><code>&lt;nav class="tabs" aria-label="Order"&gt;
+  &lt;a href="/orders/42/" aria-current="page"&gt;Details&lt;/a&gt;
+  &lt;a href="/orders/42/payments/"&gt;Payments&lt;/a&gt;
+  &lt;a href="/orders/42/history/"&gt;History&lt;/a&gt;
+&lt;/nav&gt;</code></pre>
+          </section>
+          <section>
             <h2>API</h2>
             <p>
               Lives in <code>js/tabs.js</code>. It uses event delegation, so

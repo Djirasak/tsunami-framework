@@ -221,7 +221,7 @@ This file gives one short example per component. The full page for each is `site
 </div>
 ```
 
-**Select** (`select`): a styled control around a native `<select>`. Attrs: `data-search`, `data-input`, `data-tags`, `data-url`, `data-placeholder`, `data-size`, `data-empty`. You can also put `class="select"` on a bare `<select>`.
+**Select** (`select`): a styled control around a native `<select>`. Attrs: `data-search`, `data-input`, `data-tags`, `data-url`, `data-placeholder`, `data-size`, `data-empty`. You can also put `class="select"` on a bare `<select>`. Remote options (`data-url`): GET `?q=&page=` (or `{page}` in the URL), reply `{ results: [{ id, text, extra? }], pagination: { more, next? } }`. `extra` (any JSON) is saved as `data-extra` and sent in `tsunami:select:change` as `selected[].extra` (`null` when none); it is the server's data, not cleaned and readable in the DOM, so escape it before `innerHTML` and keep secrets out. With `pagination.next` (a cursor) the next page is asked with `?cursor=` in place of `?page=`; `more` still says whether there is one. A long chip of a multiple select ends in an ellipsis.
 
 ```html
 <div class="select" data-search data-placeholder="Choose a country">
@@ -326,7 +326,7 @@ This file gives one short example per component. The full page for each is `site
 <div class="time-picker" data-name="start" value="09:30" aria-label="Start time"></div>
 ```
 
-**Date picker** (`date-picker`): needs `dist/vanilla-calendar.min.js`. Attrs: `data-mode="range"`, `data-format="long|medium"`, `data-min`, `data-max`, `data-placeholder`, and `[data-presets]` buttons. API: `el.value`, `open()`, `close()`. Event: `change` with `{ value, dates }`. A preset button can name its dates: `data-preset="today|yesterday|tomorrow|last-7-days|last-30-days|last-90-days|this-week|this-month|last-month|this-year|last-year"`, worked out from today when the panel opens (a single picker takes only the first three). `.date-picker` also fits inside an `.input-group` (use `data-variant="ghost"` on its input).
+**Date picker** (`date-picker`): needs `dist/vanilla-calendar.min.js`. Attrs: `data-mode="range"`, `data-format="long|medium"`, `data-min`, `data-max`, `data-placeholder`, `data-time="24|12"` (a time as well as the date; value `YYYY-MM-DD HH:MM` on a 24-hour clock; not with range or presets), and `[data-presets]` buttons. The week starts on Sunday (`firstWeekday: 1` in `mount()` for Monday). API: `el.value`, `open()`, `close()`. Event: `change` with `{ value, dates }`. A preset button can name its dates: `data-preset="today|yesterday|tomorrow|last-7-days|last-30-days|last-90-days|this-week|this-month|last-month|this-year|last-year"`, worked out from today when the panel opens (a single picker takes only the first three). `.date-picker` also fits inside an `.input-group` (use `data-variant="ghost"` on its input).
 
 ```html
 <div class="date-picker">
@@ -392,7 +392,7 @@ This file gives one short example per component. The full page for each is `site
 <p>Hello</p></textarea>
 ```
 
-**Code editor** (`code-editor`): Monaco, which needs `dist/monaco/vs/loader.js`. Attrs: `data-language="html|css|scss|javascript|json"`. Several textareas in one box are several files, and the one without `hidden` is shown. API: `box.editor`, `tsunami.codeEditor.mount/get/destroy`.
+**Code editor** (`code-editor`): Monaco, which needs `dist/monaco/vs/loader.js` (a hashed `loader.<hash>.js` is found too). Attrs: `data-language="html|css|scss|javascript|json"`. Several textareas in one box are several files, and the one without `hidden` is shown. API: `box.editor`, `tsunami.codeEditor.mount/get/destroy`.
 
 ```html
 <div class="code-editor" data-language="html" style="height: 12rem">
@@ -401,7 +401,7 @@ This file gives one short example per component. The full page for each is `site
 </div>
 ```
 
-**Save bar** (`save-bar`): shows while the form differs from its saved values. Attrs: `data-form`, `data-warn-on-leave`, `hidden`. API: `tsunami.saveBar.check/markClean`. Events: `tsunami:dirty`, `tsunami:clean`.
+**Save bar** (`save-bar`): shows while the form differs from its saved values. Attrs: `data-form`, `data-warn-on-leave`, `hidden`. A bar without `hidden` shows from the start and hides once the form is saved (a submit or `markClean()`); a plain POST keeps it up until the next page arrives. API: `tsunami.saveBar.check/markClean`. Events: `tsunami:dirty`, `tsunami:clean`.
 
 ```html
 <div
@@ -570,7 +570,7 @@ This file gives one short example per component. The full page for each is `site
 </div>
 ```
 
-**JSON viewer** (`json-viewer`). Attrs: `data-view="parsed|raw"`, `data-collapsed`. API: `tsunami.jsonViewer.expand/collapse/view/value`.
+**JSON viewer** (`json-viewer`). Attrs: `data-view="parsed|raw"`, `data-collapsed`. Keys are shown in alphabetical order, and an http, https or file URL string is a link. API: `tsunami.jsonViewer.expand/collapse/view/value`.
 
 ```html
 <div class="json-viewer">
@@ -693,7 +693,7 @@ This file gives one short example per component. The full page for each is `site
 </nav>
 ```
 
-**Tabs** (`tabs`). Attrs: `data-variant`, `data-size`, `aria-orientation="vertical"`, and `[data-close]` in a tab. Event: `tsunami:closetab`.
+**Tabs** (`tabs`). Attrs: `data-variant`, `data-size`, `aria-orientation="vertical"`, and `[data-close]` in a tab. Event: `tsunami:closetab`. Tabs that go to another page are `<nav class="tabs">` of links with `aria-current="page"` on the current one (no script; `role="tab"` is for panels in the same page).
 
 ```html
 <div class="tabs">

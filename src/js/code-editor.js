@@ -155,7 +155,7 @@ function load() {
     style.rel = "stylesheet";
     // The modules and the stylesheet sit next to the loader.
     const loader = [...document.scripts].find((s) =>
-      /\/vs\/loader\.js(?:[?#]|$)/.test(s.src),
+      /\/vs\/loader(?:\.[\w-]+)?\.js(?:[?#]|$)/.test(s.src),
     );
     if (loader) {
       const vs = new URL(".", loader.src).href.replace(/\/$/, "");

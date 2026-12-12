@@ -2,11 +2,14 @@
 // Behaviour in js/tabs.js; the sliding pill in js/thumb.js. On the tablist:
 // data-variant="line" (underlined instead of segmented), data-size="sm",
 // aria-orientation="vertical".
+// Tabs that go to another page are <nav class="tabs"> with links and
+// <a aria-current="page"> on the current one, styled without any script, so
+// Back never shows the wrong tab. role="tab" is for panels in the same page.
 @use "motion";
 
 @layer components {
   // Relative always: js/thumb.js measures the tabs from the tablist's corner.
-  :where(.tabs [role="tablist"]) {
+  :where(.tabs [role="tablist"], nav.tabs) {
     position: relative;
     display: inline-flex;
     gap: 2px;
@@ -18,8 +21,9 @@
     background: var(--neutral-bg);
   }
 
-  :where(.tabs [role="tab"]) {
+  :where(.tabs [role="tab"], nav.tabs > a) {
     display: inline-flex;
+    text-decoration: none;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
@@ -40,27 +44,33 @@
   }
 
   // The tablist scrolls, so the focus ring sits inside the tab.
-  :where(.tabs [role="tab"] > svg) {
+  :where(.tabs [role="tab"] > svg, nav.tabs > a > svg) {
     flex: none;
     width: 1rem;
     height: 1rem;
   }
 
-  :where(.tabs [role="tab"]:focus-visible) {
+  :where(.tabs [role="tab"]:focus-visible, nav.tabs > a:focus-visible) {
     outline-offset: -2px;
   }
 
-  :where(.tabs [role="tab"]:hover) {
+  :where(.tabs [role="tab"]:hover, nav.tabs > a:hover) {
     color: var(--fg);
   }
 
-  :where(.tabs [role="tab"][aria-selected="true"]) {
+  :where(
+    .tabs [role="tab"][aria-selected="true"],
+    nav.tabs > a[aria-current="page"]
+  ) {
     border-color: var(--line);
     background: var(--surface);
     color: var(--fg);
   }
 
-  :where(.tabs [role="tab"]:is(:disabled, [aria-disabled="true"])) {
+  :where(
+    .tabs [role="tab"]:is(:disabled, [aria-disabled="true"]),
+    nav.tabs > a[aria-disabled="true"]
+  ) {
     color: var(--muted);
     opacity: 0.5;
     cursor: not-allowed;
@@ -85,14 +95,17 @@
   }
 
   // Small: the height of a small button, for a card header.
-  :where(.tabs [role="tablist"][data-size="sm"] [role="tab"]) {
+  :where(
+    .tabs [role="tablist"][data-size="sm"] [role="tab"],
+    nav.tabs[data-size="sm"] > a
+  ) {
     height: 1.5rem;
     padding: 0 var(--space-2);
     font-size: var(--text-sm);
   }
 
   // Line: underlined tabs on a rule.
-  :where(.tabs [role="tablist"][data-variant="line"]) {
+  :where(.tabs [role="tablist"][data-variant="line"], nav.tabs[data-variant="line"]) {
     display: flex;
     gap: var(--space-1);
     padding: 0;
@@ -101,7 +114,10 @@
     background: none;
   }
 
-  :where(.tabs [role="tablist"][data-variant="line"] [role="tab"]) {
+  :where(
+    .tabs [role="tablist"][data-variant="line"] [role="tab"],
+    nav.tabs[data-variant="line"] > a
+  ) {
     height: 2.25rem;
     padding: 0 var(--space-2);
     border: 0;
@@ -112,7 +128,8 @@
   :where(
     .tabs
       [role="tablist"][data-variant="line"]
-      [role="tab"][aria-selected="true"]
+      [role="tab"][aria-selected="true"],
+    nav.tabs[data-variant="line"] > a[aria-current="page"]
   ) {
     border-bottom-color: var(--fg);
     background: none;

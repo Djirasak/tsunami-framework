@@ -874,6 +874,26 @@
   "pagination": { "more": false }
 }</code></pre>
             <p>
+              A result may carry an <code>extra</code> (any JSON). It is saved on
+              the option as <code>data-extra</code> and sent in
+              <code>tsunami:select:change</code> as
+              <code>selected[].extra</code> (<code>null</code> when there is
+              none), so you need no second request to read it. For a cursor
+              API, return <code>pagination.next</code>: the next page is asked
+              with <code>?cursor=</code> in place of <code>?page=</code>, and
+              <code>pagination.more</code> still says whether there is one.
+              New text, or opening the list again, asks for page 1 with no
+              cursor. Page-number paging works as before.
+            </p>
+            <p>
+              <code>extra</code> comes from the server and Tsunami never shows
+              it, so it is not cleaned: if your page puts it into
+              <code>innerHTML</code>, escape it first. It sits in the page as
+              <code>data-extra</code>, where anyone can read it in the browser's
+              tools, so keep secrets out of it. Text that is not JSON reads as
+              <code>null</code> and is logged to the console.
+            </p>
+            <p>
               The page filters the results again by text (the typed words must
               be in <code>text</code>), so a server that ignores <code>q</code>,
               like a static file, still gives the right list. A real server

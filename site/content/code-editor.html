@@ -31,7 +31,9 @@
               before the Tsunami script. The loader finds the rest next to
               itself, so it works from jsDelivr as well as from your own
               server. From another origin Monaco starts its web workers from
-              blob URLs, which needs the CORS header that jsDelivr sends.
+              blob URLs, which needs the CORS header that jsDelivr sends. A
+              hashed name such as <code>vs/loader.3f9a1c.js</code>, from
+              Django's manifest storage, is found too.
             </p>
             <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Djirasak/tsunami-framework@v{{version}}/dist/monaco/vs/loader.js"&gt;&lt;/script&gt;
 &lt;script src="https://cdn.jsdelivr.net/gh/Djirasak/tsunami-framework@v{{version}}/dist/tsunami.min.js"&gt;&lt;/script&gt;</code></pre>
