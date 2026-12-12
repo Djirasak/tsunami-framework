@@ -8,10 +8,9 @@ Versions follow [semantic versioning](https://semver.org).
 
 ### Added
 
-- Select, remote options: a result can include an `extra` object. It is saved on the option as `data-extra` and sent in the `tsunami:select:change` event (`selected[].extra`, `null` when there is none), so no second request is needed.
+- Select, remote options: a result can include an `extra` object. It is saved on the option as `data-extra` and sent in the `tsunami:select:change` event (`selected[].extra`, `null` when there is none), so no second request is needed. The type of a selected option gains `extra`.
 - Select, remote options: cursor pagination. When the reply has `pagination.next` (a cursor), the next page is asked with `?cursor=` in place of `?page=`, and `pagination.more` still says whether there is one. Page-number paging works as before.
 - Tabs to another page: a `<nav class="tabs">` of links with `<a aria-current="page">` on the current one is styled without any script (`data-variant="line"` and `data-size="sm"` go on the `nav`), so Back no longer shows the wrong tab. `role="tab"` stays for panels in the same page.
-
 - Date picker: `data-time="24"` (or `"12"` for AM and PM) picks a time as well as the date. The value is `YYYY-MM-DD HH:MM` on a 24-hour clock, in the hidden input, `value` and the `change` event, whichever clock is shown. A typed value takes either clock; a day click keeps the panel open and moves focus to the hour; the page hears `change` when a slider is let go. One date only: `data-time` with `data-mode="range"` is an error.
 - JSON viewer: a string that is an http, https or file URL is a link.
 
