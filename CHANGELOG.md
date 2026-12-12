@@ -6,6 +6,8 @@ Versions follow [semantic versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-12
+
 ### Added
 
 - Select, remote options: a result can include an `extra` object. It is saved on the option as `data-extra` and sent in the `tsunami:select:change` event (`selected[].extra`, `null` when there is none), so no second request is needed. The type of a selected option gains `extra`.
@@ -224,7 +226,8 @@ First release. Semantic HTML and `data-*` attributes, with no runtime dependenci
 - `.h1` to `.h6` classes that give any element the look of a heading.
 - A Claude skill (`.claude/skills/tsunami`) that describes the classes and `data-*` attributes.
 
-[Unreleased]: https://github.com/Djirasak/tsunami-framework/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/Djirasak/tsunami-framework/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/Djirasak/tsunami-framework/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Djirasak/tsunami-framework/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/Djirasak/tsunami-framework/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Djirasak/tsunami-framework/compare/v1.2.0...v1.3.0

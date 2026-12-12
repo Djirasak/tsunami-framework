@@ -1,4 +1,4 @@
-/* tsunami v1.5.0 */
+/* tsunami v1.6.0 */
 // src/js/i18n.js
 var catalogs = {
   en: {
@@ -511,6 +511,7 @@ var snapshots = new WeakMap;
 var autoHide = new WeakMap;
 var leaving = new WeakSet;
 var lastState = new WeakMap;
+var holding = new WeakSet;
 var fileKey = (el) => [...el.files].map((f) => `${f.name}:${f.size}:${f.lastModified}`).join("|");
 var snapped = (el) => el.type === "hidden" || el.type === "file";
 var current = (el) => el.type === "file" ? fileKey(el) : el.value;
@@ -557,7 +558,7 @@ function check(target) {
   for (const bar of bars) {
     if (!autoHide.has(bar))
       autoHide.set(bar, bar.hidden);
-    if (autoHide.get(bar))
+    if (autoHide.get(bar) && !holding.has(form))
       bar.hidden = !dirty;
     bar.dataset.dirty = String(dirty);
   }
@@ -584,6 +585,8 @@ function markClean(target) {
       el.defaultValue = el.value;
   }
   snapshot(form);
+  for (const bar of barsFor(form))
+    autoHide.set(bar, true);
   check(form);
 }
 var watched = (form) => form && barsFor(form).length > 0;
@@ -597,6 +600,7 @@ var onEdit = (e) => {
   if (!watched(form))
     return;
   leaving.delete(form);
+  holding.delete(form);
   check(form);
 };
 document.addEventListener("input", onEdit);
@@ -606,8 +610,27 @@ document.addEventListener("reset", (e) => {
     setTimeout(() => check(e.target));
 });
 document.addEventListener("submit", (e) => {
-  if (watched(e.target))
-    markClean(e.target);
+  const form = e.target;
+  if (!watched(form))
+    return;
+  holding.add(form);
+  markClean(form);
+  setTimeout(() => {
+    if (!e.defaultPrevented)
+      return;
+    holding.delete(form);
+    check(form);
+  });
+});
+window.addEventListener("pageshow", (e) => {
+  if (!e.persisted)
+    return;
+  for (const bar of document.querySelectorAll(".save-bar[data-form]")) {
+    const form = formOf(bar);
+    if (form)
+      holding.delete(form);
+    check(bar);
+  }
 });
 document.addEventListener("click", (e) => {
   const bar = e.target.closest?.(".save-bar[data-form]");
@@ -1071,6 +1094,16 @@ function h2(tag, attrs = {}, ...kids) {
   return el;
 }
 var label = (o) => o.dataset.label || o.label;
+var extra = (o) => {
+  if (o.dataset.extra === undefined)
+    return null;
+  try {
+    return JSON.parse(o.dataset.extra);
+  } catch {
+    console.error(`The data-extra of the option "${label(o)}" is not JSON.`);
+    return null;
+  }
+};
 var chosen = (sel) => [...sel.selectedOptions].filter((o) => o.value);
 var fire = (el, name, detail) => el.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
 var rootOf = (el) => el?.closest(ROOT);
@@ -1160,7 +1193,7 @@ function paint(root) {
       });
       x.append(h2("i", { class: "icon icon-x", "aria-hidden": "true" }));
       x.option = o;
-      input.before(h2("span", {}, label(o), x));
+      input.before(h2("span", {}, h2("span", {}, label(o)), x));
     }
     input.placeholder = on.length ? "" : ph ?? "";
   } else if (st.inControl) {
@@ -1332,7 +1365,11 @@ function emit(root) {
     sel.dispatchEvent(new Event(t, { bubbles: true }));
   fire(root, "tsunami:select:change", {
     value: value(root),
-    selected: chosen(sel).map((o) => ({ value: o.value, label: label(o) }))
+    selected: chosen(sel).map((o) => ({
+      value: o.value,
+      label: label(o),
+      extra: extra(o)
+    }))
   });
 }
 function choose(root, o) {
@@ -1359,7 +1396,7 @@ function choose(root, o) {
       emit(root);
   }
 }
-async function load(root, page) {
+async function load(root, page, cursor) {
   const st = S.get(root);
   const { sel, list } = st;
   st.abort?.abort();
@@ -1367,7 +1404,10 @@ async function load(root, page) {
   const url = new URL(root.dataset.url.replace("{page}", page), location.href);
   if (st.q)
     url.searchParams.set("q", st.q);
-  url.searchParams.set("page", page);
+  if (cursor)
+    url.searchParams.set("cursor", cursor);
+  else
+    url.searchParams.set("page", page);
   list.setAttribute("aria-busy", "true");
   list.removeAttribute("data-error");
   if (page === 1)
@@ -1387,13 +1427,18 @@ async function load(root, page) {
             o.remove();
         }
     }
-    for (const { id, text } of data.results ?? []) {
+    for (const { id, text, extra } of data.results ?? []) {
       const v = String(id);
-      const o = [...sel.options].find((x) => x.value === v);
-      if (o)
-        o.hidden = false;
-      sel.append(o ?? new Option(text, v));
+      const found = [...sel.options].find((x) => x.value === v);
+      if (found)
+        found.hidden = false;
+      const o = found ?? new Option(text, v);
+      if (extra !== undefined && extra !== null)
+        o.dataset.extra = JSON.stringify(extra);
+      sel.append(o);
     }
+    const next = data.pagination?.next;
+    st.cursor = next === null || next === undefined || next === "" ? undefined : String(next);
     more = !!data.pagination?.more;
     st.page = page;
   } catch (e) {
@@ -1412,7 +1457,7 @@ async function load(root, page) {
   render(root);
   place3(root);
   if (more && list.scrollHeight - list.clientHeight - list.scrollTop < 50)
-    load(root, page + 1);
+    load(root, page + 1, st.cursor);
 }
 function value(el, v) {
   const root = rootOf(el);
@@ -1574,12 +1619,12 @@ addEventListener("resize", () => opened && place3(opened));
 document.addEventListener("scroll", (e) => {
   if (!opened)
     return;
-  const { list, page } = S.get(opened);
+  const { list, page, cursor } = S.get(opened);
   if (e.target !== list)
     return place3(opened);
   const near = list.scrollHeight - list.clientHeight - list.scrollTop < 50;
   if (near && list.hasAttribute("data-more") && !list.hasAttribute("aria-busy"))
-    load(opened, page + 1);
+    load(opened, page + 1, cursor);
 }, true);
 
 // src/js/autocomplete.js
@@ -2744,15 +2789,21 @@ var h4 = (tag, cls, text) => {
     e.textContent = text;
   return e;
 };
+var URL_TEXT = /^(?:https?|file):\/\/[^\s]+$/i;
 var kind = (v) => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
 function node(value, key, comma) {
   const li = h4("li");
   if (key !== undefined)
     li.append(h4("span", "json-viewer-key", key), ": ");
   const type = kind(value);
-  const entries = type === "array" ? value.map((v) => [undefined, v]) : type === "object" ? Object.entries(value) : null;
+  const entries = type === "array" ? value.map((v) => [undefined, v]) : type === "object" ? Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) : null;
   const [open, close] = type === "array" ? ["[", "]"] : ["{", "}"];
-  if (!entries) {
+  if (type === "string" && URL_TEXT.test(value)) {
+    const link = h4("a", "link", JSON.stringify(value));
+    link.dataset.variant = "primary";
+    link.href = value;
+    li.append(link);
+  } else if (!entries) {
     li.append(h4("span", `json-viewer-${type}`, JSON.stringify(value)));
   } else if (!entries.length) {
     li.append(open + close);
@@ -5315,6 +5366,27 @@ function labelsOf(lang) {
     labels[side] = Object.fromEntries(["month", "year", "week"].map((k) => [k, say(lang, `datePicker.${side}.${k}`)]));
   return labels;
 }
+var EMPTY2 = { dates: [], time: null };
+function parseTime(text) {
+  const m = /^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i.exec(text.trim());
+  if (!m)
+    return null;
+  let hour = Number(m[1]);
+  const mer = m[3]?.toUpperCase();
+  if (Number(m[2]) > 59)
+    return null;
+  if (mer) {
+    if (hour < 1 || hour > 12)
+      return null;
+    hour = hour % 12 + (mer === "PM" ? 12 : 0);
+  } else if (hour > 23)
+    return null;
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
+}
+function twelveHour(time) {
+  const hour = Number(time.slice(0, 2));
+  return { hour: hour % 12 || 12, minute: time.slice(3), mer: hour < 12 ? "AM" : "PM" };
+}
 var isDate = (text) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text))
     return false;
@@ -5407,7 +5479,14 @@ function mount11(root, options = {}) {
   const years = yearsOf(locale);
   const labels = labelsOf(locale);
   const carrier = hidden ?? text;
+  const clock = root.dataset.time ? Number(root.dataset.time) : null;
+  if (clock !== null && clock !== 12 && clock !== 24)
+    throw new Error('data-time on a .date-picker is "12" or "24".', { cause: root });
+  if (clock && range)
+    throw new Error('A .date-picker cannot have both data-time and data-mode="range".', { cause: root });
   let dates = [];
+  let time = clock ? "00:00" : null;
+  let announced = "";
   let months = 0;
   const state = {
     panel,
@@ -5430,12 +5509,37 @@ function mount11(root, options = {}) {
     text.readOnly = Boolean(format);
     text.setAttribute("autocomplete", "off");
   }
-  const value = () => dates.join(TO);
-  function paint() {
-    const shown = dates.map((d) => {
+  const value = () => clock && dates.length ? `${dates[0]} ${time}` : dates.join(TO);
+  function read(text) {
+    if (!clock) {
+      const found = parse4(text, count);
+      return found && { dates: found, time: null };
+    }
+    if (text.trim() === "")
+      return EMPTY2;
+    const m = /^(\S+)[ T](.+)$/.exec(text.trim());
+    const at = m && parseTime(m[2]);
+    return at && isDate(m[1]) ? { dates: [m[1]], time: at } : null;
+  }
+  const shownTime = () => {
+    if (clock === 24)
+      return time;
+    const t = twelveHour(time);
+    return `${t.hour}:${t.minute} ${t.mer}`;
+  };
+  const calendarTime = () => {
+    if (clock === 24)
+      return time;
+    const t = twelveHour(time);
+    return `${String(t.hour).padStart(2, "0")}:${t.minute} ${t.mer}`;
+  };
+  function display() {
+    let shown = dates.map((d) => {
       const date = new Date(`${d}T00:00:00Z`);
       return format ? format.format(date) : d;
     });
+    if (clock && shown.length)
+      shown = [`${shown[0]}${format ? "," : ""} ${shownTime()}`];
     if (text) {
       text.value = shown.join(format ? say(locale, "datePicker.to") : TO);
       text.removeAttribute("aria-invalid");
@@ -5446,6 +5550,9 @@ function mount11(root, options = {}) {
     if (hidden)
       hidden.value = value();
     presets();
+  }
+  function paint() {
+    display();
     sync();
   }
   function presets() {
@@ -5484,6 +5591,7 @@ function mount11(root, options = {}) {
     const first = dates[0];
     state.calendar.set({
       selectedDates: range && dates.length === 2 ? [dates.join(":")] : dates,
+      ...clock ? { selectedTime: calendarTime() } : {},
       ...first ? {
         selectedMonth: Number(first.slice(5, 7)) - 1,
         selectedYear: Number(first.slice(0, 4))
@@ -5491,17 +5599,34 @@ function mount11(root, options = {}) {
     });
     relabel();
   }
-  function commit(next) {
-    const before = value();
-    dates = next;
-    paint();
-    if (value() === before)
+  function announce() {
+    if (value() === announced)
       return;
+    announced = value();
     carrier?.dispatchEvent(new Event("input", { bubbles: true }));
     root.dispatchEvent(new CustomEvent("change", {
       bubbles: true,
       detail: { value: value(), dates: [...dates] }
     }));
+  }
+  function commit(next) {
+    dates = next.dates;
+    if (next.time)
+      time = next.time;
+    paint();
+    announce();
+  }
+  function focusHour() {
+    const find = () => state.host.querySelector('[data-vc-time-input="hour"] input');
+    find()?.focus();
+    const watch = new MutationObserver(() => {
+      if (!open3.has(root))
+        watch.disconnect();
+      else if (document.activeElement === document.body)
+        find()?.focus();
+    });
+    watch.observe(state.host, { childList: true, subtree: true });
+    setTimeout(() => watch.disconnect(), 500);
   }
   function build() {
     const two = range && wide();
@@ -5513,9 +5638,12 @@ function mount11(root, options = {}) {
       themeAttrDetect: false,
       type: two ? "multiple" : "default",
       displayMonthsCount: two ? 2 : undefined,
+      displayDatesOutside: !two,
+      firstWeekday: 0,
       selectionDatesMode: range ? "multiple-ranged" : "single",
       enableDateToggle: false,
       enableJumpToSelectedDate: true,
+      ...clock ? { selectionTimeMode: clock } : {},
       ...root.dataset.min ? { dateMin: root.dataset.min } : {},
       ...root.dataset.max ? { dateMax: root.dataset.max } : {},
       ...options,
@@ -5532,11 +5660,25 @@ function mount11(root, options = {}) {
         if (picked.length < count)
           return;
         const next = [picked[0], picked[picked.length - 1]].slice(0, count);
+        if (clock) {
+          commit({ dates: next, time });
+          focusHour();
+          return;
+        }
         state.quiet = true;
-        commit(next);
+        commit({ dates: next, time: null });
         control.focus();
         state.quiet = false;
         close();
+      },
+      onChangeTime(self, event, isError) {
+        options.onChangeTime?.(self, event, isError);
+        if (isError)
+          return;
+        time = parseTime(self.context.selectedTime);
+        display();
+        if (event.type !== "input")
+          announce();
       }
     });
     state.calendar.init();
@@ -5563,7 +5705,7 @@ function mount11(root, options = {}) {
     panel.setAttribute("aria-hidden", "true");
     button?.setAttribute("aria-expanded", "false");
   }
-  Object.assign(state, { commit, show, close, parse: (t) => parse4(t, count) });
+  Object.assign(state, { commit, show, close, parse: read });
   states5.set(root, state);
   mounted3.add(root);
   build();
@@ -5571,18 +5713,26 @@ function mount11(root, options = {}) {
     state.observer = new MutationObserver(relabel);
     state.observer.observe(state.host, { childList: true, subtree: true });
   }
-  const start = parse4(hidden?.value || text?.value || "", count);
+  const start = read(hidden?.value || text?.value || "");
   if (start) {
-    dates = start;
+    dates = start.dates;
+    if (start.time)
+      time = start.time;
     paint();
+    announced = value();
   } else
     presets();
+  panel.addEventListener("change", (e) => {
+    e.stopPropagation();
+    if (e.target.closest?.('[data-vc="time"]'))
+      announce();
+  });
   Object.defineProperties(root, {
     value: {
       configurable: true,
       get: () => value(),
       set(next) {
-        commit(parse4(String(next ?? ""), count) ?? []);
+        commit(read(String(next ?? "")) ?? EMPTY2);
       }
     },
     open: { configurable: true, value: show },
@@ -5632,8 +5782,8 @@ var stateOf = (el) => {
   const root = rootOf5(el);
   return root && states5.has(root) ? [root, states5.get(root)] : [];
 };
-var choose4 = (state, dates) => {
-  state.commit(dates);
+var choose4 = (state, next) => {
+  state.commit(next);
   state.quiet = true;
   state.control.focus();
   state.quiet = false;
@@ -5658,7 +5808,7 @@ document.addEventListener("click", (e) => {
   }
   const preset = e.target.closest("[data-presets] button");
   if (preset && state.panel.contains(preset))
-    choose4(state, state.parse(preset.value) ?? []);
+    choose4(state, state.parse(preset.value) ?? EMPTY2);
 });
 document.addEventListener("change", (e) => {
   const [root, state] = stateOf(e.target);
@@ -5667,7 +5817,7 @@ document.addEventListener("change", (e) => {
   e.stopPropagation();
   const next = state.parse(e.target.value);
   const { min, max } = root.dataset;
-  const inside = next && next.every((d) => (!min || d >= min) && (!max || d <= max));
+  const inside = next && next.dates.every((d) => (!min || d >= min) && (!max || d <= max));
   if (inside)
     state.commit(next);
   else
@@ -6165,7 +6315,7 @@ function load2() {
   loading ??= new Promise((ok, fail) => {
     const style = document.createElement("link");
     style.rel = "stylesheet";
-    const loader = [...document.scripts].find((s) => /\/vs\/loader\.js(?:[?#]|$)/.test(s.src));
+    const loader = [...document.scripts].find((s) => /\/vs\/loader(?:\.[\w-]+)?\.js(?:[?#]|$)/.test(s.src));
     if (loader) {
       const vs = new URL(".", loader.src).href.replace(/\/$/, "");
       window.require.config({ paths: { vs } });
