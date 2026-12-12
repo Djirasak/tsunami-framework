@@ -8,3 +8,5 @@ next-env.d.ts
 public/dist/
 public/fonts/
 public/flags/
+# packed by scripts/content.ts
+app/_lib/content.gen.json

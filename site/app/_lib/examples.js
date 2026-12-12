@@ -2,22 +2,16 @@
 // scripts per example) and content/examples/<slug>.html, the whole body of the
 // page, with no docs chrome. Each example is in its own route group so it can
 // load its library scripts in <head>, as the docs pages do.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import ExampleBar from "../_components/ExampleBar";
 import { version } from "./content";
+import data from "./content.gen.json";
 import { exampleMetadata as metadataOf } from "./seo";
 
-const dir = join(process.cwd(), "content");
-export const examples = JSON.parse(
-  readFileSync(join(dir, "examples.json"), "utf8"),
-);
+// Both are packed into content.gen.json by scripts/content.ts (see content.js).
+export const { examples } = data;
 
 export const exampleHtml = (slug) =>
-  readFileSync(join(dir, "examples", `${slug}.html`), "utf8").replaceAll(
-    "{{version}}",
-    version(),
-  );
+  data.exampleHtml[slug].replaceAll("{{version}}", version());
 
 // The page file of an example: its metadata and its component.
 export function examplePage(slug) {
