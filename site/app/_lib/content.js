@@ -55,7 +55,13 @@ const SOURCES = {
 };
 const vendorVersion = (name) => {
   const [file, line] = SOURCES[name] ?? [`vendor/${name}/SOURCE.txt`, 0];
-  const lines = readFileSync(join(process.cwd(), "..", file), "utf8").split("\n");
+  // The file name is a variable, so Turbopack would trace the whole project
+  // for it. It is read only while the pages are built, and every path it can
+  // take is one of the vendor records above: nothing needs tracing.
+  const lines = readFileSync(
+    /*turbopackIgnore: true*/ join(/*turbopackIgnore: true*/ process.cwd(), "..", file),
+    "utf8",
+  ).split("\n");
   const text = typeof line === "number" ? lines[line] : lines.find((l) => line.test(l));
   return text?.match(/(\d+\.\d+\.\d+)/)?.[1] ?? "?";
 };
