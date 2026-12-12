@@ -402,6 +402,21 @@ function mount(root, options = {}) {
     announce();
   }
 
+  // Focus goes to the hour after a day is picked. The library may redraw the
+  // time fields just after (a slow machine does it late), which drops focus to
+  // the body; for a moment the hour takes it back whenever that happens.
+  function focusHour() {
+    const find = () =>
+      state.host.querySelector('[data-vc-time-input="hour"] input');
+    find()?.focus();
+    const watch = new MutationObserver(() => {
+      if (!open.has(root)) watch.disconnect();
+      else if (document.activeElement === document.body) find()?.focus();
+    });
+    watch.observe(state.host, { childList: true, subtree: true });
+    setTimeout(() => watch.disconnect(), 500);
+  }
+
   function build() {
     const two = range && wide();
     months = two ? 2 : 1;
@@ -439,7 +454,7 @@ function mount(root, options = {}) {
         if (clock) {
           // The panel stays open and the hour is set next.
           commit({ dates: next, time });
-          state.host.querySelector('[data-vc-time-input="hour"] input')?.focus();
+          focusHour();
           return;
         }
         state.quiet = true;

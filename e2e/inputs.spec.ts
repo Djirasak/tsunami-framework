@@ -763,6 +763,18 @@ test.describe("Date picker", () => {
       await expect(panel).toBeHidden();
     });
 
+    test("focus reaches the hour even when the calendar is redrawn right after the click", async ({ page }) => {
+      // A redraw replaces the time fields; a slow machine can do it after the click was handled.
+      await page.evaluate(() => {
+        const root = document.querySelector<HTMLElement & { calendar: { update(o: object): void } }>(".date-picker:has(#dp-time-24)")!;
+        root.addEventListener("change", () => setTimeout(() => root.calendar.update({ dates: true, time: true } as object), 0));
+      });
+      await page.locator("#dp-time-24").click();
+      const panel = root(page, "dp-time-24").getByRole("dialog");
+      await panel.getByRole("button", { name: "May 12, 2026", exact: true }).click();
+      await expect(panel.getByRole("textbox", { name: "Hours" })).toBeFocused();
+    });
+
     test("a slider changes the time; the page hears it once, when it is let go", async ({ page }) => {
       await record(page, "dp-time-24");
       const input = page.locator("#dp-time-24");
